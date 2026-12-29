@@ -27,11 +27,22 @@ Sama kohta biisiä kuulostaa aina samalta, myös satunnaisuuden osalta: kaikki l
 
 ## Kaistat
 
-Jokaisella soittajalla on viisi riviä: isku, sävel, **ääni** (aaltosekvenssi: askel voi vaihtaa äänilähdettä), sävy ja pituus.
+Jokaisella soittajalla on kuusi riviä: isku, sävel, **ääni** (aaltosekvenssi: askel voi vaihtaa äänilähdettä), sävy, pituus ja muoto.
 Jokaisella rivillä on oma pituutensa: vedä rivin päässä olevaa pystypalkkia. Sävelet ovat asteita soitetusta nuotista,
 joko soinnun säveliä tai asteikkoa pitkin. Yhdestä koskettimesta tulee kolmisointu.
 
 Mykistetty soittaja muuttaa silti muita, joten siitä saa näkymättömän modulaattorin.
+
+## Aaltosekvenssit ja padit (v0.2)
+
+- **Häivytys** (soittajan säädin): jokainen askel häipyy seuraavaan sen sijaan, että se alkaisi alusta. Näin syntyvät
+  Wavestation-henkiset vaeltavat matot.
+- **Muoto**-rivi siirtää aaltomuotoa askeleittain, **Ääni**-rivi vaihtaa koko äänilähteen.
+- **Vektori**: soittajien tasapaino kolmiossa. Piste kiertää valittua rataa tempossa, joka kierroksella samalla tavalla.
+- **Leveys**: kuoroefekti koko synaan. Uudet äänet **Matto** ja **Lasi**.
+- **ARVO PADEJA** vaihtaa arvonnan rytmeistä padeihin.
+
+Kokeile presettejä Aaltoasema, Revontulet, Lasinen meri, Unikoira, Kaamosmatka ja Vektorikappeli.
 
 ## Kohtaamiset
 
@@ -52,7 +63,7 @@ Mykistetty soittaja muuttaa silti muita, joten siitä saa näkymättömän modul
 
 ## Äänilähteet
 
-Aalto (6 aaltopankkia), Supersaha, Pulssi, FM, Kieli, Kello, Kuoro, Haukku, Kupla, Syke, Metalli, Bitti ja **Oma**: vedä
+Aalto (6 aaltopankkia), Supersaha, Pulssi, FM, Kieli, Kello, Kuoro, Haukku, Kupla, Syke, Metalli, Bitti, Matto, Lasi ja **Oma**: vedä
 äänitiedosto soittajan kohdalle (6 s, tallentuu projektiin). Ohjelma tunnistaa sävelkorkeuden.
 
 ## Rakentaminen

@@ -34,7 +34,7 @@ public:
     // viestisäie
     const ko::Kuvio& kuvio() const { return uiKuvio; }
     void setKuvio (const ko::Kuvio&);
-    void arvo (const ko::Lukot&);
+    void arvo (const ko::Lukot&, bool padi = false);
     void talletaPalautus();                       // ennen presetin vaihtoa, arvontaa tai kuvion muokkausta
     bool palauta();
     bool voiPalauttaa() const { return ! historia.empty(); }
@@ -50,6 +50,7 @@ public:
     std::array<std::atomic<bool>, 3> portti;
     std::array<std::atomic<int>, 3> osumia;
     std::array<std::atomic<float>, 3> muisti, taso;
+    std::atomic<float> vx { 0 }, vy { 0 };
 
 private:
     void lueTila();

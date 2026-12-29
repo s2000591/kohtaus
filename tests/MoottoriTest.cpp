@@ -35,7 +35,7 @@ static void wav (const std::string& f, const Aanite& a)
 int main (int argc, char** argv)
 {
     std::printf ("Lähteet (huippu / tehollisarvo, vire)\n");
-    for (int l = 0; l < lOma; ++l)
+    for (int l = 0; l < lCount; ++l) if (l != lOma)
     {
         double pk = 0, e = 0; int c = 0; double worst = 0;
         for (int note : { 45, 57, 69 }) for (double mu : { 0.0, 0.5, 1.0 })
@@ -68,15 +68,25 @@ int main (int argc, char** argv)
         for (int v = 0; v < 10; ++v) { a["r1_tek"] = v; a["r1_maa"] = .8; const auto o = soita (a, k, 4, 120, s); double d = 0, t = 0; for (size_t i = 0; i < 8 * 48000; ++i) { d += std::pow (o.l[i] - p.l[i], 2); t += std::pow (p.l[i], 2); } std::printf ("   %-9s ero %5.1f dB, taso %+.1f dB\n", kfx::Kohtaaminen::name (v), 10 * std::log10 (d / t + 1e-9), db (rms (o.l, 0, 384000) / rms (p.l, 0, 384000))); check (d / t > .01, " teko kuuluu"); }
     }
     {
-        std::printf ("Arvonta ja makrojen ääripäät\n"); double top = 0, lo = 1, kuor = 0; int hilj = 0; for (int i = 0; i < 60; ++i) { Kuvio k; auto a = oletukset(); for (auto& m : arvo (k, {}, (uint32_t) i * 77 + 5)) a[m.first] = m.second; if (i % 3 == 1) for (auto n : { "m_tih", "m_vai", "m_koh", "m_sul", "m_vil", "m_kir", "mem" }) a[n] = 1; if (i % 3 == 2) for (auto n : { "m_tih", "m_vai", "m_koh", "m_sul", "m_kir" }) a[n] = 0; const auto o = soita (a, k, 2, 130, am); double pk = 0; for (float x : o.l) { pk = std::max (pk, (double) std::abs (x)); if (! std::isfinite (x)) pk = 99; } const double e = rms (o.l, 0, 170000); top = std::max (top, pk); lo = std::min (lo, e); hilj += e < .012; kuor = std::max (kuor, o.kuorma); }
+        std::printf ("Arvonta ja makrojen ääripäät\n"); double top = 0, lo = 1, kuor = 0; int hilj = 0; for (int i = 0; i < 90; ++i) { Kuvio k; auto a = oletukset(); for (auto& m : arvo (k, {}, (uint32_t) i * 77 + 5, i >= 60)) a[m.first] = m.second; if (i % 3 == 1) for (auto n : { "m_tih", "m_vai", "m_koh", "m_sul", "m_vil", "m_kir", "mem" }) a[n] = 1; if (i % 3 == 2) for (auto n : { "m_tih", "m_vai", "m_koh", "m_sul", "m_kir" }) a[n] = 0; const auto o = soita (a, k, 2, 130, am); double pk = 0; for (float x : o.l) { pk = std::max (pk, (double) std::abs (x)); if (! std::isfinite (x)) pk = 99; } const double e = rms (o.l, 0, 170000); top = std::max (top, pk); lo = std::min (lo, e); hilj += e < .012; kuor = std::max (kuor, o.kuorma); }
         std::printf ("   huippu %.2f, hiljaisin %.1f dB, hiljaisia %d, kuorma enintään %.1f %%\n", top, db (lo), hilj, 100 * kuor); check (top < .9, "ei leikkaudu"); check (hilj <= 3, "arvonta soi");
+    }
+    {
+        // ristihäivytys: sama ääni askeleesta toiseen soi tasaisesti, vaikka nuotti alkaa joka askeleella uudestaan
+        std::printf ("Häivytys\n"); auto k = lue ("xxxxxxxx;0;-;0;4|.;0;-;0;2|.;0;-;0;2|1"); for (int l : { (int) lAalto, (int) lMatto, (int) lLasi }) for (double h : { 0.3, 1.0 })
+        {
+            auto a = oletukset(); a["p1_src"] = l; a["p1_hai"] = h; a["p1_dec"] = 1; a["p1_div"] = 4; a["p1_soi"] = 2; a["r1_maa"] = a["r2_maa"] = a["dlv"] = a["rlv"] = 0; const auto o = soita (a, k, 4, 120, { { 0, { 57 } } });
+// vertailu: yksi pitkä nuotti samoilla oskillaattoreilla (oma huojunta mukana)
+            const auto q = soita (a, lue ("x...............;0;-;0;4|.;0;-;0;2|.;0;-;0;2|1"), 4, 120, { { 0, { 57 } } }); double worst = 0; for (size_t i = 24000; i < 7 * 48000; i += 2400) worst = std::max (worst, std::abs (db (rms (o.l, i, i + 2400) / rms (q.l, i, i + 2400)))); std::printf ("   %-6s häivytys %.1f: ero pitkään nuottiin enintään %.1f dB\n", lahdeNimi (l), h, worst); check (worst < 3.5, " tasainen");
+        }
+        double g[3]; vektoriTasot (-.87, .5, 1, g); check (g[0] > 1.4 && g[1] < .05 && g[2] < .05, "vektorin kulmassa soi yksi"); vektoriTasot (0, 0, 1, g); check (std::abs (g[0] - 1) < 1e-6 && std::abs (g[2] - 1) < 1e-6, "vektorin keskellä kaikki");
     }
     {
         auto a = oletukset(); lisaaTeksti (a, presetit()[0].arvot); const auto o = soita (a, lue (presetit()[0].kuvio), 2, 120, { { 0, { 45, 57, 60 } } }, 0, 256, 12); check (rms (o.l, o.l.size() - 48000, o.l.size()) < 1e-4, "hiljenee, kun koskettimet nostetaan");
     }
     if (argc > 1)
     {
-        const std::string d = std::string (argv[1]) + "/"; int n = 0; for (auto& p : presetit()) { auto a = oletukset(); lisaaTeksti (a, p.arvot); const double bpm = (n == 4 || n == 10 || n == 7) ? 96 : n == 2 || n == 9 ? 140 : 122; char b[16]; std::snprintf (b, 16, "%02d ", ++n); wav (d + b + p.nimi + ".wav", soita (a, lue (p.kuvio), 8, bpm, am, 0, 256, 4)); }
+        const std::string d = std::string (argv[1]) + "/"; int n = 0; for (auto& p : presetit()) { auto a = oletukset(); lisaaTeksti (a, p.arvot); const double bpm = (n == 4 || n == 10 || n == 7 || n >= 14) ? 96 : n == 2 || n == 9 ? 140 : 122; char b[16]; std::snprintf (b, 16, "%02d ", ++n); wav (d + b + p.nimi + ".wav", soita (a, lue (p.kuvio), 8, bpm, am, 0, 256, 4)); }
         auto a = oletukset(); lisaaTeksti (a, presetit()[0].arvot); wav (d + "00 Makrot liikkeessa.wav", soita (a, lue (presetit()[0].kuvio), 24, 122, { { 0, { 45, 57, 60, 64 } }, { 16, { 41, 57, 60, 65 } }, { 32, { 48, 55, 60, 64 } }, { 48, { 43, 55, 59, 62 } }, { 64, { 45, 57, 60, 64 } }, { 80, { 41, 57, 60, 65 } } }, 0, 256, 5, [] (double t, Arvot& q)
         { auto r = [&] (double x, double y) { return std::clamp ((t - x) / (y - x), 0.0, 1.0); }; q["m_koh"] = r (0.04, .33); q["m_tih"] = .3 + .2 * r (0, .15) + .3 * r (.35, .55) - .3 * r (.7, .8); q["m_vil"] = .7 * r (.45, .65) * (1 - r (.72, .85)); q["m_sul"] = .1 + .85 * r (.68, .95); q["m_kir"] = .4 + .25 * r (.3, .6) - .2 * r (.8, 1); }));
     }

@@ -12,6 +12,8 @@ static StringArray valinnat (const String& id)
     if (id == "walk") return { u8 ("Soinnun säveliä"), "Asteikkoa" };
     if (id == "cycle") return { "1 tahti", "2 tahtia", "4 tahtia", "8 tahtia", "16 tahtia", "32 tahtia" };
     if (id == "dt") return { "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1/8T" };
+    if (id == "vrata") return { "Paikallaan", u8 ("Ympyrä"), "Kahdeksikko", "Kolmio", "Vaellus" };
+    if (id == "vaika") return { "1 tahti", "2 tahtia", "4 tahtia", "8 tahtia", "16 tahtia" };
     if (k == "src") { for (int i = 0; i < ko::lCount; ++i) a.add (u8 (ko::lahdeNimi (i))); return a; }
     if (k == "soi") return { "Sointu", "Arppi", "Matalin", "Ylin" };
     if (k == "div") return { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8.", "1/4", "1/2" };
@@ -26,6 +28,7 @@ static String naytto (const String& id, float v)
     if (id == "m_tih") return v < 0.499f || v > 0.501f ? String (roundToInt ((v - 0.5f) * 200)) : String ("0");
     if (id == "m_kir") return String (roundToInt ((v - 0.5f) * 200));
     if (k == "dec") return v > 0.985f ? "pito" : v < 0.45f ? String (roundToInt (20 * std::pow (150.0f, v))) + " ms" : String (0.02f * std::pow (150.0f, v), 1) + " s";
+    if (k == "hai") return v < 0.006f ? String ("pois") : String (roundToInt (v * 100));
     if (k == "pan") return std::abs (v) < 0.01f ? String ("0") : (v < 0 ? "V" : "O") + String (roundToInt (std::abs (v) * 100));
     return String (roundToInt (v * 100));
 }
@@ -88,7 +91,7 @@ void KohtausProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
         else if (m.isAllNotesOff() || m.isAllSoundOff()) moottori.kaikkiPois();
     }
     aja (n);
-    tikki = moottori.nayttoTikki;
+    tikki = moottori.nayttoTikki; vx = (float) moottori.vektoriX(); vy = (float) moottori.vektoriY();
     for (int i = 0; i < 3; ++i) { portti[(size_t) i] = moottori.portti (i); osumia[(size_t) i] = moottori.osumia (i); muisti[(size_t) i] = (float) moottori.muisti (i); taso[(size_t) i] = (float) moottori.tasoOf (i); }
 }
 
@@ -116,10 +119,10 @@ void KohtausProcessor::setCurrentProgram (int i)
     for (auto& x : a) if (x.first != "latch") set (x.first, x.second);          // pito on soittotapa, ei osa ääntä
     setKuvio (ko::lue (p.kuvio));
 }
-void KohtausProcessor::arvo (const ko::Lukot& l)
+void KohtausProcessor::arvo (const ko::Lukot& l, bool padi)
 {
     talletaPalautus(); auto k = uiKuvio;
-    for (auto& m : ko::arvo (k, l, (uint32_t) Random::getSystemRandom().nextInt (0x7ffffff) + 1)) set (m.first, m.second);
+    for (auto& m : ko::arvo (k, l, (uint32_t) Random::getSystemRandom().nextInt (0x7ffffff) + 1, padi)) set (m.first, m.second);
     setKuvio (k);
 }
 

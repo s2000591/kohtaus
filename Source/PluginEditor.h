@@ -31,6 +31,20 @@ public:
     std::array<float, 3> taso {}, osuma {}; std::array<std::pair<int, int>, 3> parit {};
 };
 
+// Vektori: soittajien tasapaino kolmiossa. Vedä keskipistettä; vaalea piste on se kohta, jossa rata nyt kulkee.
+class Vektori : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit Vektori (KohtausProcessor& p) : proc (p) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override { proc.talletaPalautus(); mouseDrag (e); }
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override { proc.set ("vx", 0); proc.set ("vy", 0); }
+private:
+    juce::Point<float> paikka (double x, double y) const;
+    KohtausProcessor& proc;
+};
+
 class KohtausEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
@@ -60,10 +74,10 @@ private:
     KohtausProcessor& proc; KohtausLook look; Kehat kehat;
     std::map<juce::String, std::unique_ptr<Nuppi>> nupit; std::map<juce::String, std::unique_ptr<Valinta>> valinnat; std::map<juce::String, std::unique_ptr<Kytkin>> kytkimet;
     std::map<juce::GroupComponent*, int> ryhmat;
-    juce::GroupComponent gMakrot, gMuisti, gKaistat, gSuhde[3], gSoittaja[3], gHarmonia, gAika, gTila;
-    juce::ComboBox preset, teemaBox; juce::TextButton pEd, pSe, arpa, undo, sivut[2], rivit[5], lukot[4], omaNappi[3];
+    juce::GroupComponent gMakrot, gMuisti, gKaistat, gSuhde[3], gSoittaja[3], gHarmonia, gAika, gTila, gVektori;
+    juce::ComboBox preset, teemaBox; juce::TextButton pEd, pSe, arpa, undo, sivut[2], rivit[6], padi, lukot[4], omaNappi[3];
     juce::Label sanat[3][2], kirjain[3], lukkoOtsikko, viesti;
-    std::unique_ptr<Askeleet> askeleet[3];
+    std::unique_ptr<Askeleet> askeleet[3]; Vektori vektori { proc }; ko::ui::NewBadge uusi[7];
     juce::MidiKeyboardComponent koskettimet;
     std::unique_ptr<juce::FileChooser> valitsija;
     juce::TooltipWindow vihjeet { this, 500 };

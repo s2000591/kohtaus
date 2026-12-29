@@ -1,5 +1,5 @@
 #pragma once
-// Äänilähteet: 13 tapaa tehdä yksi askel. Kaikilla samat kaksi säädintä, SÄVY (tumma .. kirkas) ja MUOTO (lähteen oma luonne).
+// Äänilähteet: 15 tapaa tehdä yksi askel. Kaikilla samat kaksi säädintä, SÄVY (tumma .. kirkas) ja MUOTO (lähteen oma luonne).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,15 +12,15 @@
 
 namespace ko
 {
-enum Lahde { lAalto = 0, lSupersaha, lPulssi, lFm, lKieli, lKello, lKuoro, lHaukku, lKupla, lSyke, lMetalli, lBitti, lOma, lCount };
+enum Lahde { lAalto = 0, lSupersaha, lPulssi, lFm, lKieli, lKello, lKuoro, lHaukku, lKupla, lSyke, lMetalli, lBitti, lOma, lMatto, lLasi, lCount };   // uudet loppuun: numerot tallentuvat projekteihin
 inline const char* lahdeNimi (int i)
 {
-    static const char* n[lCount] = { "Aalto", "Supersaha", "Pulssi", "FM", "Kieli", "Kello", "Kuoro", "Haukku", "Kupla", "Syke", "Metalli", "Bitti", "Oma" };
+    static const char* n[lCount] = { "Aalto", "Supersaha", "Pulssi", "FM", "Kieli", "Kello", "Kuoro", "Haukku", "Kupla", "Syke", "Metalli", "Bitti", "Oma", "Matto", "Lasi" };
     return n[std::clamp (i, 0, lCount - 1)];
 }
 inline const char* lahdeLyhyt (int i)
 {
-    static const char* n[lCount] = { "AAL", "SAH", "PUL", "FM", "KIE", "KEL", "KUO", "HAU", "KUP", "SYK", "MET", "BIT", "OMA" };
+    static const char* n[lCount] = { "AAL", "SAH", "PUL", "FM", "KIE", "KEL", "KUO", "HAU", "KUP", "SYK", "MET", "BIT", "OMA", "MAT", "LAS" };
     return n[std::clamp (i, 0, lCount - 1)];
 }
 inline const char* muotoOhje (int i)
@@ -28,13 +28,14 @@ inline const char* muotoOhje (int i)
     static const char* n[lCount] = {
         "aaltopankki: analoginen, kurkku, lasi, digi, urku, myrkky", "sahojen leveys", "pulssin leveys ja huojunta", "kantoaallon ja moduloijan suhde",
         "ruoste kielessä", "materiaali: kieli, puu, kello, lasi", "vokaali: u o a e i", "koiran koko: iso .. pentu", "kuplan nousu",
-        "sävelen pudotus", "metalli .. kohina", "aalto .. kohina", "aloituskohta samplessa" };
+        "sävelen pudotus", "metalli .. kohina", "aalto .. kohina", "aloituskohta samplessa",
+        "liukuu kaikkien aaltopankkien läpi", "lasin huojunta ja harvat yläsävelet" };
     return n[std::clamp (i, 0, lCount - 1)];
 }
 
 struct OmaSample { std::vector<float> data; double rate = 48000, rootHz = 261.63; };
 
-struct Nuotti { int lahde = 0; double hz = 220, voima = 1, savy = 0.5, muoto = 0.5, pituus = 0.1, att = 0.002, dec = 0.4, rel = 0.05, pan = 0; bool pito = false; };
+struct Nuotti { int lahde = 0; double hz = 220, voima = 1, savy = 0.5, muoto = 0.5, pituus = 0.1, att = 0.002, dec = 0.4, rel = 0.05, pan = 0; bool pito = false; double hai = 0, aika = 0; };   // hai > 0: ristihäivytys sekunteina, aika: yhteinen kello vaiheille
 
 class Aani
 {
@@ -56,9 +57,14 @@ public:
         rK = std::exp (-1.0 / (std::max (0.004, n.rel) * 0.35 * fs));
         env2 = 1; e2K = std::exp (-1.0 / (std::clamp (n.dec * 0.45, 0.02, 1.2) * fs));
         s1 = s2 = hp = 0; lfoPh = rand01();
+        // Ristihäivytys: sama nuotti samassa vaiheessa peräkkäisissä äänissä, joten vaihto ei kumoa ääntä.
+        hx = 0; hK = n.hai > 0 ? 1.0 / std::max (32.0, n.hai * fs) : 0; const double va = n.hai > 0 ? n.aika * n.hz : 0.0;
+        if (n.hai > 0) { env = 1; attDone = true; if (n.lahde != lSyke && n.lahde != lKupla && n.lahde != lMetalli) dK = 1.0; }
         switch (n.lahde)
         {
-            case lAalto: osc.reset (0.0); osc2.reset (0.31); break;
+            case lAalto: osc.reset (va); osc2.reset (0.31 + va * 1.0036); break;
+            case lMatto: for (int k = 0; k < 6; ++k) mo[k].reset (0.17 * (k % 3) + va * kMattoVire[k % 3]); break;
+            case lLasi: for (int k = 0; k < 5; ++k) mp[k] = va * kLasi[k] - std::floor (va * kLasi[k]); break;
             case lPulssi: case lBitti: ph = 0; lfsr = 1; break;
             case lFm: ph = phm = 0; break;
             case lKieli:
@@ -90,6 +96,7 @@ public:
         }
     }
     void release() { gate = std::min (gate, 0.0); }
+    bool haivyy() const { return hK > 0; }
     void steal() { fadeK = 1.0 / (0.004 * fs); }
     void setBend (double ratio) { bendT = ratio; }
 
@@ -98,7 +105,12 @@ public:
         if (! on) return 0.0;
         if (--ctl < 0) { ctl = 15; bend += 0.22 * (bendT - bend); control(); }
         // verho
-        if (gate > 0)
+        if (hK > 0)
+        {
+            if (gate > 0) { gate -= 1.0; hx = std::min (1.0, hx + hK); if (nt.lahde == lSyke || nt.lahde == lKupla || nt.lahde == lMetalli) env *= dK; }
+            else { hx -= hK; if (hx <= 0) { on = false; return 0; } }
+        }
+        else if (gate > 0)
         {
             gate -= 1.0;
             if (! attDone) { env += aK * (1.05 - env); if (env >= 1.0) { env = 1; attDone = true; } }
@@ -172,18 +184,29 @@ public:
                 const double c1 = 0.5 * (d[1] - ym), c2 = ym - 2.5 * d[0] + 2 * d[1] - 0.5 * d[2], c3 = 0.5 * (d[2] - ym) + 1.5 * (d[0] - d[1]);
                 y = lp (0.8 * (((c3 * f + c2) * f + c1) * f + d[0])); pos += inc * fs / smp->rootHz * smp->rate / fs; break;
             }
+            case lMatto:
+            {
+                // liukuva kerros kahden aaltopankin välillä, kolme hieman eri vireistä kopiota
+                double a = 0, b = 0; for (int k = 0; k < 3; ++k) { a += mo[k].tick (inc * kMattoVire[k]); b += mo[k + 3].tick (inc * kMattoVire[k]); }
+                y = lp (0.62 * (a * (1 - mix) + b * mix)); break;
+            }
+            case lLasi:
+            {
+                for (int k = 0; k < 5; ++k) { mp[k] += inc * kLasi[k]; if (mp[k] >= 1) mp[k] -= 1; y += fgL[k] * sn (mp[k]); } y *= 0.75 / std::max (0.8, juuri * 0.8); break;
+            }
             default: break;
         }
         t += 1;
         // tasot mitattu (tests/MoottoriTest.cpp): lähteet ovat keskenään suunnilleen yhtä voimakkaita
-        static const double G[lCount] = { 1.15, 0.80, 1.0, 0.78, 1.45, 1.45, 1.0, 1.5, 0.8, 0.85, 0.62, 0.9, 1.0 };
-        return y * G[nt.lahde] * env * fade * (0.30 + 0.70 * nt.voima);
+        static const double G[lCount] = { 1.15, 0.80, 1.0, 0.78, 1.45, 1.45, 1.0, 1.5, 0.8, 0.85, 0.62, 0.9, 1.0, 1.0, 1.0 };
+        return y * G[nt.lahde] * env * (hK > 0 ? std::pow (hx, 0.7) : 1.0) * fade * (0.30 + 0.70 * nt.voima);
     }
     double pan() const { return nt.pan; }
 
 private:
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr int kMoodit = 12;
+    static constexpr double kMattoVire[3] = { 1.0, 0.9958, 1.0041 }, kLasi[5] = { 1.0, 2.0, 3.0, 5.0, 8.0 };
     static double sn (double p) { return std::sin (2 * kPi * p); }
     static double blep (double p, double i) { if (p < i) { p /= i; return p + p - p * p - 1; } if (p > 1 - i) { p = (p - 1) / i; return p * p + p + p + 1; } return 0; }
     double noise() { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return rnd * (2.0 / 4294967296.0) - 1.0; }
@@ -216,6 +239,17 @@ private:
             case lHaukku: hau.setPitch (hz); break;
             case lMetalli: mb = std::min (0.2, 330.0 * std::pow (hz / 261.6, 0.35) / fs); cutoff (1800.0 * std::pow (2.0, 2.6 * nt.savy), 0.9); break;
             case lBitti: srate = std::min (1.0, (1500.0 * std::pow (2.0, 5.0 * nt.savy)) / fs); break;
+            case lMatto:
+            {
+                const double x = nt.muoto * (kfx::Aaltopankki::kPankit - 1); const int b = std::min (kfx::Aaltopankki::kPankit - 2, (int) x); mix = x - b;
+                const double f = std::clamp (0.15 + 0.6 * nt.savy + 0.08 * std::sin (2 * kPi * 0.13 * lfoPh), 0.0, 1.0); for (int k = 0; k < 3; ++k) { mo[k].set (b, f); mo[k + 3].set (b + 1, f); }
+                cutoff (300.0 * std::pow (2.0, 5.2 * nt.savy) * std::pow (hz / 220.0, 0.4), 0.72); break;
+            }
+            case lLasi:
+            {
+                double sum = 0; for (int k = 0; k < 5; ++k) { const double h = (1.0 - nt.muoto * 0.65 * (0.5 + 0.5 * std::sin (2 * kPi * (0.23 + 0.17 * k) * lfoPh + 1.3 * k))) * std::pow (kLasi[k], -2.1 + 1.7 * nt.savy) * (hz * kLasi[k] < 9000 ? 1.0 : 0.0); fgL[k] += (T < 0.002 ? 1.0 : 0.02) * (h - fgL[k]); sum += h; }
+                juuri = sum; break;
+            }
             case lOma: cutoff (400.0 * std::pow (2.0, 5.6 * nt.savy), 0.75); break;
             default: break;
         }
@@ -231,6 +265,7 @@ private:
     double mc[kMoodit] {}, ms[kMoodit] {}, mr[kMoodit] {}, mi[kMoodit] {}, mp[6] {}, fg[3] {};
     Fo fo[3];
     double g = 0.1, kq = 1, a1 = 0.5, s1 = 0, s2 = 0, hp = 0;
+    kfx::AaltoOsk mo[6]; double mix = 0, fgL[5] {}, juuri = 1, hx = 0, hK = 0;
     std::shared_ptr<const OmaSample> smp;
 };
 } // namespace ko
