@@ -33,6 +33,18 @@ joko soinnun säveliä tai asteikkoa pitkin. Yhdestä koskettimesta tulee kolmis
 
 Mykistetty soittaja muuttaa silti muita, joten siitä saa näkymättömän modulaattorin.
 
+## Efektit (v0.4)
+
+Viisi paikkaa sarjassa, kustakin yksi efekti kerrallaan: **Väri** (säröt, saturaatio), **Liike** (kuorot, phaser, portti …),
+**Outo** (raepilvi, raerytmi, sointukielet, venytys …), **Viive** ja **Kaiku**. Nuppien nimet vaihtuvat efektin mukaan, ja
+**Jäädytä** jättää sitä tukevan efektin soimaan. Kaikki tallentuu presettiin ja projektiin. ARVO arpoo myös efektit, ellei
+EFEKTIT-lukko ole päällä. Soittajan **Tila** määrää, kuinka paljon ääntä menee viiveeseen ja kaikuun.
+
+Presetit Raesade, Rikkinäinen levysoitin ja Laulava luola esittelevät niitä. Vanhojen projektien viive ja kaiku
+muuntuvat automaattisesti.
+
+![Efektit](docs/kuvat/efektit.png)
+
 ## Morfaus ja tilat (v0.3)
 
 Kuviolla voi olla 1–4 tilaa. **Morfaus**-nuppi tai **modulaatiopyörä** kulkee niiden läpi: iskut vaihtavat kuviota yksi
@@ -46,7 +58,7 @@ Kokeile presettiä Muodonmuuttaja.
   Wavestation-henkiset vaeltavat matot.
 - **Muoto**-rivi siirtää aaltomuotoa askeleittain, **Ääni**-rivi vaihtaa koko äänilähteen.
 - **Vektori**: soittajien tasapaino kolmiossa. Piste kiertää valittua rataa tempossa, joka kierroksella samalla tavalla.
-- **Leveys**: kuoroefekti koko synaan. Uudet äänet **Matto** ja **Lasi**.
+- Uudet äänet **Matto** ja **Lasi**.
 - **ARVO PADEJA** vaihtaa arvonnan rytmeistä padeihin.
 
 Kokeile presettejä Aaltoasema, Revontulet, Lasinen meri, Unikoira, Kaamosmatka ja Vektorikappeli.

@@ -11,7 +11,6 @@ static StringArray valinnat (const String& id)
     if (id == "scale") { for (int i = 0; i < ko::kAsteikot; ++i) a.add (u8 (ko::asteikkoNimi (i))); return a; }
     if (id == "walk") return { u8 ("Soinnun säveliä"), "Asteikkoa" };
     if (id == "cycle") return { "1 tahti", "2 tahtia", "4 tahtia", "8 tahtia", "16 tahtia", "32 tahtia" };
-    if (id == "dt") return { "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1/8T" };
     if (id == "vrata") return { "Paikallaan", u8 ("Ympyrä"), "Kahdeksikko", "Kolmio", "Vaellus" };
     if (id == "vaika") return { "1 tahti", "2 tahtia", "4 tahtia", "8 tahtia", "16 tahtia" };
     if (k == "src") { for (int i = 0; i < ko::lCount; ++i) a.add (u8 (ko::lahdeNimi (i))); return a; }
@@ -43,6 +42,7 @@ static AudioProcessorValueTreeState::ParameterLayout asettelu()
         else if (m.laji == 1) { const auto v = valinnat (id); if (v.isEmpty()) l.add (std::make_unique<AudioParameterInt> (pid, n, (int) m.lo, (int) m.hi, (int) m.def)); else l.add (std::make_unique<AudioParameterChoice> (pid, n, v, (int) m.def)); }
         else l.add (std::make_unique<AudioParameterFloat> (pid, n, NormalisableRange<float> ((float) m.lo, (float) m.hi), (float) m.def, AudioParameterFloatAttributes().withStringFromValueFunction ([id] (float v, int) { return naytto (id, v); })));
     }
+    kh::ui::lisaaEfektit (l);
     return l;
 }
 
@@ -56,7 +56,7 @@ KohtausProcessor::KohtausProcessor()
 bool KohtausProcessor::isBusesLayoutSupported (const BusesLayout& l) const { return l.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
 void KohtausProcessor::prepareToPlay (double fs, int)
 {
-    moottori.prepare (fs);
+    moottori.prepare (fs); silta.prepare (fs);
     for (int s = 0; s < 3; ++s) moottori.setOma (s, aaniOma[(size_t) s]);
     { const SpinLock::ScopedLockType l (lukko); odottavaOma = uiOma; uusiKuvio = true; }     // jonossa voi olla vaihdettu, vanha sample
     oliJaassa = false; tilaLadattu = true;
@@ -77,7 +77,7 @@ void KohtausProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
     morfaa();
     if (param.jaada && (! oliJaassa || tilaLadattu)) for (size_t i = 0; i < 3; ++i) { if (! oliJaassa && ! tilaLadattu) jaadytetty[i] = moottori.muisti ((int) i); moottori.jaadytetty[i] = jaadytetty[i]; }
     oliJaassa = param.jaada; tilaLadattu = false;
-    moottori.set (param);
+    moottori.set (param); silta.aseta();
 
     double bpm = 120, ppq = 0; bool soi = false;
     if (auto* ph = getPlayHead()) if (auto p = ph->getPosition()) { bpm = p->getBpm().orFallback (120.0); if (auto q = p->getPpqPosition()) { ppq = *q; soi = p->getIsPlaying(); } }
@@ -135,12 +135,14 @@ void KohtausProcessor::setCurrentProgram (int i)
     ohjelma = jlimit (0, getNumPrograms() - 1, i); const auto& p = ko::presetit()[(size_t) ohjelma];
     auto a = ko::oletukset(); ko::lisaaTeksti (a, p.arvot);
     for (auto& x : a) if (x.first != "latch" && x.first != "m_mor") set (x.first, x.second);          // pito on soittotapa, ei osa ääntä
+    kh::ui::asetaEfektit (apvts, ko::efektit (a));
     set ("m_mor", 0); uiTilat = ko::lueTilat (p.kuvio); muokattava = 0; laheta();
 }
-void KohtausProcessor::arvo (const ko::Lukot& l, bool padi)
+void KohtausProcessor::arvo (const ko::Lukot& l, bool padi, bool pidaEfektit)
 {
     talletaPalautus(); auto k = kuvio();
     for (auto& m : ko::arvo (k, l, arpaluku(), padi)) set (m.first, m.second);
+    if (! pidaEfektit) kh::ui::asetaEfektit (apvts, ko::arvoEfektit (arpaluku(), padi));
     // muut tilat syntyvät muunnelmina uudesta, jotta morfaus pysyy samassa maailmassa
     if (! l.rytmi) for (int i = 0; i < uiTilat.n; ++i) if (i != muokattava) uiTilat.k[(size_t) i] = ko::muunnelma (k, arpaluku());
     setKuvio (k);
@@ -180,7 +182,14 @@ void KohtausProcessor::getStateInformation (MemoryBlock& d)
 }
 void KohtausProcessor::setStateInformation (const void* d, int n)
 {
-    if (auto x = getXmlFromBinary (d, n)) if (x->hasTagName (apvts.state.getType())) { apvts.replaceState (ValueTree::fromXml (*x)); lueTila(); }
+    if (auto x = getXmlFromBinary (d, n)) if (x->hasTagName (apvts.state.getType())) 
+    {
+        const auto t = ValueTree::fromXml (*x); const bool vanha = ! t.getChildWithProperty ("id", "fx4_efe").isValid();     // ennen replaceStatea: se lisää puuttuvat parametrit
+        apvts.replaceState (t.createCopy());
+        if (vanha)        // v0.1–0.3: viive, kaiku ja leveys efektiketjuksi
+        { std::map<std::string, double> v; for (int i = 0; i < t.getNumChildren(); ++i) { const auto k = t.getChild (i)["id"].toString().toStdString(); if (ko::vanhaEfektiavain (k)) v[k] = (double) t.getChild (i)["value"]; } kh::ui::asetaEfektit (apvts, ko::vanhoista (v)); }
+        lueTila();
+    }
 }
 AudioProcessorEditor* KohtausProcessor::createEditor() { return new KohtausEditor (*this); }
 #ifndef KO_NO_PLUGIN_ENTRY
