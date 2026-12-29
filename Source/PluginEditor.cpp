@@ -108,6 +108,28 @@ void Vektori::mouseDrag (const MouseEvent& e)
 }
 
 // ===============================================================================================================
+void TilaNappi::paint (Graphics& g)
+{
+    const auto p = ui::palOf (*this); const auto r = getLocalBounds().toFloat().reduced (1.0f); const int n = proc.tilat().n; const bool on = idx < n, muok = idx == proc.muokattavaTila();
+    if (idx > n) { g.setColour (p.dim.withAlpha (0.3f)); g.drawRoundedRectangle (r, 3, 1); return; }
+    const float w = on ? jmax (0.0f, 1.0f - std::abs (proc.morf * (float) (n - 1) - (float) idx)) : 0.0f;
+    g.setColour (ui::panelOf (p)); g.fillRoundedRectangle (r, 3); g.setColour (p.mid.withAlpha (0.85f)); g.fillRoundedRectangle (r.withTop (r.getBottom() - r.getHeight() * w), 3);
+    g.setColour (muok ? p.bright : p.dim); g.drawRoundedRectangle (r, 3, muok ? 2.0f : 1.0f); g.setColour (w > 0.55f ? p.bg : on ? p.bright : p.mid); g.setFont (ui::mono (14.0f, true)); g.drawText (on ? String (idx + 1) : String ("+"), r, Justification::centred, false);
+}
+void TilaNappi::mouseDown (const MouseEvent& e)
+{
+    if (idx > proc.tilat().n) return;
+    if (! e.mods.isPopupMenu() || idx == proc.tilat().n) { proc.valitseTila (idx); return; }
+    PopupMenu m, k; m.addItem (1, u8 ("Arvo muunnelma tähän")); for (int i = 0; i < proc.tilat().n; ++i) if (i != idx) k.addItem (10 + i, "Tilasta " + String (i + 1));
+    m.addSubMenu (u8 ("Kopioi tähän"), k, proc.tilat().n > 1); m.addItem (2, "Poista tila", proc.tilat().n > 1);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = Component::SafePointer<TilaNappi> (this)] (int x)
+    {
+        if (safe == nullptr || x == 0) return; auto& q = safe->proc; const int i = safe->idx;
+        if (x == 1) { q.valitseTila (i); q.muunna(); } else if (x == 2) q.poistaTila (i); else if (x - 10 < q.tilat().n) { const auto lahde = q.tilat().k[(size_t) (x - 10)]; q.valitseTila (i); q.talletaPalautus(); q.setKuvio (lahde); }
+    });
+}
+
+// ===============================================================================================================
 void Kehat::paint (Graphics& g)
 {
     const float r = (float) getHeight() * 0.30f, cx = (float) getWidth() * 0.5f, cy = (float) getHeight() * 0.5f; Path c[3];
@@ -168,6 +190,7 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
     nuppi ("m_sul", "SULAMINEN", u8 ("Terävistä askelista kohti padia: nuotit pitenevät, limittyvät ja syttyvät pehmeämmin."), 3, 0);
     nuppi ("m_vil", "VILLIYS", u8 ("Kuinka usein sävel karkaa kuviosta. Pysyy soinnussa tai asteikossa noin 75:een asti, sen jälkeen puolisävelaskelia. Samat karkaamiset toistuvat joka jaksossa."), 3, 0);
     nuppi ("m_kir", "KIRKKAUS", u8 ("Kaikkien äänten sävy yhtä aikaa."), 3, 0);
+    nuppi ("m_mor", "MORFAUS", u8 ("Rytmi muuttuu tilasta 1 kohti viimeistä: iskut vaihtavat kuviota yksi kerrallaan, heikot tahdinosat ensin ja ykkönen viimeisenä.\nModulaatiopyörä vie tästä kohdasta viimeiseen tilaan. Tilat ovat rivinappien oikealla puolella."), 1, 0);
     nuppi ("mem", u8 ("KERTYMÄ"), u8 ("Jokainen kohtaaminen jättää jäljen, ja vaikutus kasvaa jakson edetessä. Jakson vaihtuessa kaikki alkaa alusta, joten jokainen kierros on samanlainen. 0 = pois."), 5, 0);
     kytkin ("freeze", u8 ("JÄÄDYTÄ"), u8 ("Pysäyttää kertymän tähän hetkeen. Jäätynyt tila tallentuu projektiin."), 5, 0);
 
@@ -176,6 +199,9 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
     static const char* RO[6] = { "Iskut. Klikkaa päälle ja pois, vedä sivulle maalataksesi, vedä pystyyn voimakkuutta varten. Vaihto + klikkaus = aksentti.", "Sävel asteina soitetusta nuotista: soinnun tai asteikon säveliä pitkin (ÄÄNET JA TILA -sivu). Vedä pystyyn.",
                                  "Aaltosekvenssi: askel voi käyttää eri äänilähdettä kuin soittaja muuten. Klikkaa ja valitse.", "Tummempi tai kirkkaampi askel. Vedä pystyyn.", "Nuotin pituus askelina. Pidemmät nuotit kohtaavat useammin. Ei vaikuta, kun soittajan Häivytys on päällä.", "Aaltomuodon siirto askeleittain. Yhdessä Häivytyksen kanssa tästä syntyy vaeltava aaltosekvenssi. Vedä pystyyn." };
     for (int i = 0; i < 6; ++i) { rivit[i].setButtonText (u8 (RN[i])); rivit[i].setTooltip (u8 (RO[i]) + u8 ("\nJokaisella rivillä on oma pituutensa: vedä rivin päässä olevaa pystypalkkia.")); rivit[i].onClick = [this, i] { setRivi (i); }; ui::setArea (rivit[i], 3); addAndMakeVisible (rivit[i]); }
+    tilaOtsikko.setText ("TILAT", dontSendNotification); tilaOtsikko.setFont (ui::mono (12.5f, true)); ui::setArea (tilaOtsikko, 1); addAndMakeVisible (tilaOtsikko);
+    for (int i = 0; i < ko::kTiloja; ++i) { tilat[i] = std::make_unique<TilaNappi> (proc, i); ui::setArea (*tilat[i], 1); tilat[i]->setTooltip (u8 ("Kuvion tila. Klikkaus valitsee muokattavaksi ja siirtää MORFAUKSEN siihen, + tekee uuden tilan muunnelmana nykyisestä. Oikea nappi: arvo, kopioi tai poista.")); addAndMakeVisible (*tilat[i]); }
+    muunna.setButtonText ("MUUNNA"); muunna.setTooltip (u8 ("Arpoo muokattavaan tilaan uuden rytmin samoista aineksista. Äänet säilyvät.")); muunna.onClick = [this] { proc.muunna(); }; ui::setArea (muunna, 1); addAndMakeVisible (muunna);
     for (int s = 0; s < 3; ++s)
     {
         const String id = "p" + String (s + 1) + "_"; const String nimi = String::charToString ((juce_wchar) ('A' + s));
@@ -221,7 +247,7 @@ void KohtausEditor::sivu (int s)
     for (auto& k : nupit) { k.second->s.setVisible (n (k.second->sivu)); k.second->l.setVisible (n (k.second->sivu)); }
     for (auto& k : valinnat) for (auto* c : std::initializer_list<Component*> { &k.second->b, &k.second->l, &k.second->e, &k.second->t }) c->setVisible (n (k.second->sivu));
     for (auto& k : kytkimet) k.second->b.setVisible (n (k.second->sivu)); for (auto& g : ryhmat) g.first->setVisible (n (g.second));
-    for (int i = 0; i < 3; ++i) { askeleet[i]->setVisible (s == 0); kirjain[i].setVisible (s == 0); omaNappi[i].setVisible (s == 1); for (auto& w : sanat[i]) w.setVisible (s == 0); } for (auto& r : rivit) r.setVisible (s == 0); vektori.setVisible (s == 1); for (int i = 0; i < 7; ++i) uusi[i].setVisible (i == 0 || (i == 1) == (s == 0)); resized(); repaint();
+    for (int i = 0; i < 3; ++i) { askeleet[i]->setVisible (s == 0); kirjain[i].setVisible (s == 0); omaNappi[i].setVisible (s == 1); for (auto& w : sanat[i]) w.setVisible (s == 0); } for (auto& r : rivit) r.setVisible (s == 0); vektori.setVisible (s == 1); for (int i = 0; i < 9; ++i) uusi[i].setVisible (i == 0 || (i == 1 || i > 6) == (s == 0)); for (auto& t : tilat) t->setVisible (s == 0); tilaOtsikko.setVisible (s == 0); muunna.setVisible (s == 0); resized(); repaint();
 }
 void KohtausEditor::paint (Graphics& g)
 {
@@ -243,9 +269,9 @@ void KohtausEditor::resized()
     koskettimet.setBounds (88, 676, 1020, 56); koskettimet.setKeyWidth (1020.0f / 36.0f); kytkimet.at ("latch")->b.setBounds (12, 676, 68, 56);
     if (nyt == 0)
     {
-        gMakrot.setBounds (8, 82, 924, 128); int x = 58; for (auto id : { "m_tih", "m_vai", "m_koh", "m_sul", "m_vil", "m_kir" }) { pane (id, x, 102, 82); x += 148; }
+        gMakrot.setBounds (8, 82, 924, 128); int x = 36; for (auto id : { "m_mor", "m_tih", "m_vai", "m_koh", "m_sul", "m_vil", "m_kir" }) { pane (id, x, 102, 82); x += 128; } uusi[7].at (112, 98);
         gMuisti.setBounds (936, 82, 176, 128); pane ("mem", 954, 108, 66); kytkimet.at ("freeze")->b.setBounds (1028, 128, 72, 28);
-        gKaistat.setBounds (8, 212, 1104, 332); for (int i = 0; i < 6; ++i) rivit[i].setBounds (208 + i * 92, 230, 88, 24); uusi[1].at (762, 236);
+        gKaistat.setBounds (8, 212, 1104, 332); for (int i = 0; i < 6; ++i) rivit[i].setBounds (208 + i * 78, 230, 74, 24); uusi[1].at (678, 236); tilaOtsikko.setBounds (738, 230, 50, 24); for (int i = 0; i < ko::kTiloja; ++i) tilat[i]->setBounds (790 + i * 42, 228, 38, 28); muunna.setBounds (964, 230, 76, 24); uusi[8].at (1046, 236);
         for (int s = 0; s < 3; ++s)
         {
             const int y = 260 + s * 92; const String id = "p" + String (s + 1) + "_"; kirjain[s].setBounds (16, y, 34, 46); kytkimet.at (id + "mut")->b.setBounds (22, y + 50, 24, 24);
@@ -283,7 +309,7 @@ void KohtausEditor::timerCallback()
         if (nyt == 0 && (std::abs (ennen - valo[(size_t) i]) > 0.01f || t >= 0)) repaint (gSuhde[i].getBounds());
         for (auto* c : std::initializer_list<Component*> { &valinnat.at (r + "kun")->b, &valinnat.at (r + "koh")->b, &valinnat.at (r + "tek")->b }) c->setAlpha (on ? 1.0f : 0.5f);
     }
-    if (nyt == 1) vektori.repaint(); kehat.repaint(); if (nyt == 0) for (int s = 0; s < 3; ++s) askeleet[s]->poll (t, pain[s]);
+    if (nyt == 1) vektori.repaint(); kehat.repaint(); if (nyt == 0) for (auto& t : tilat) t->repaint(); if (nyt == 0) for (int s = 0; s < 3; ++s) askeleet[s]->poll (t, pain[s]);
     undo.setEnabled (proc.voiPalauttaa()); if (viestiAika > 0 && --viestiAika == 0) viesti.setText ("", dontSendNotification);
     for (int s = 0; s < 3; ++s) { const auto n = proc.omaNimi (s); omaNappi[s].setButtonText (n.isEmpty() ? u8 ("lataa oma ääni...") : "oma: " + n); const int l = (int) proc.apvts.getRawParameterValue ("p" + String (s + 1) + "_src")->load(); nupit.at ("p" + String (s + 1) + "_muo")->s.setTooltip (u8 (ko::lahdeNimi (l)) + ": " + u8 (ko::muotoOhje (l))); }
     if (proc.muutos != muutos) { muutos = proc.muutos; preset.setSelectedItemIndex (proc.getCurrentProgram(), dontSendNotification); for (auto& a : askeleet) a->repaint(); }

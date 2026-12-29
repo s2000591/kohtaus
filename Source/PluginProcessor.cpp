@@ -72,7 +72,9 @@ void KohtausProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
         if (l.isLocked()) { aanen = odottava; for (size_t s = 0; s < 3; ++s) if (aaniOma[s] != odottavaOma[s]) { moottori.setOma ((int) s, odottavaOma[s]); aaniOma[s].swap (odottavaOma[s]); } uusiKuvio = false; }
     }
     ko::lueParam ([this] (size_t i, const std::vector<std::string>&) { return arvot[i]->load(); }, param, moottori.kaistat);
-    ko::asetaKuvio (moottori.kaistat, aanen);
+    // modulaatiopyörä vie nupin kohdasta kohti viimeistä tilaa
+    auto morfaa = [this] { const double m = param.morfaus + pyora * (1.0 - param.morfaus); ko::asetaTilat (moottori.kaistat, aanen, m); morf = (float) m; };
+    morfaa();
     if (param.jaada && (! oliJaassa || tilaLadattu)) for (size_t i = 0; i < 3; ++i) { if (! oliJaassa && ! tilaLadattu) jaadytetty[i] = moottori.muisti ((int) i); moottori.jaadytetty[i] = jaadytetty[i]; }
     oliJaassa = param.jaada; tilaLadattu = false;
     moottori.set (param);
@@ -88,6 +90,7 @@ void KohtausProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
         if (m.isNoteOn()) moottori.noteOn (m.getNoteNumber(), m.getFloatVelocity());
         else if (m.isNoteOff()) moottori.noteOff (m.getNoteNumber());
         else if (m.isPitchWheel()) moottori.bend ((m.getPitchWheelValue() - 8192) / 8192.0 * 2.0);
+        else if (m.isControllerOfType (1)) { pyora = m.getControllerValue() / 127.0; morfaa(); }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) moottori.kaikkiPois();
     }
     aja (n);
@@ -96,11 +99,26 @@ void KohtausProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
 }
 
 void KohtausProcessor::set (const String& id, double v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 ((float) v)); }
-void KohtausProcessor::setKuvio (const ko::Kuvio& k)
+void KohtausProcessor::laheta()
 {
-    uiKuvio = k; apvts.state.setProperty ("kuvio", String (ko::kirjoita (k)), nullptr);
-    { const SpinLock::ScopedLockType l (lukko); odottava = k; for (size_t s = 0; s < 3; ++s) odottavaOma[s] = uiOma[s]; uusiKuvio = true; }
+    apvts.state.setProperty ("kuvio", String (ko::kirjoita (uiTilat)), nullptr);
+    { const SpinLock::ScopedLockType l (lukko); odottava = uiTilat; for (size_t s = 0; s < 3; ++s) odottavaOma[s] = uiOma[s]; uusiKuvio = true; }
     ++muutos;
+}
+void KohtausProcessor::setKuvio (const ko::Kuvio& k) { uiTilat.k[(size_t) muokattava] = k; laheta(); }
+static uint32_t arpaluku() { return (uint32_t) Random::getSystemRandom().nextInt (0x7ffffff) + 1; }
+void KohtausProcessor::valitseTila (int i, bool kuuntele)
+{
+    i = jlimit (0, jmin (ko::kTiloja - 1, uiTilat.n), i);
+    if (i == uiTilat.n) { talletaPalautus(); uiTilat.k[(size_t) i] = ko::muunnelma (kuvio(), arpaluku()); ++uiTilat.n; }
+    muokattava = i; laheta();
+    if (kuuntele) set ("m_mor", uiTilat.n > 1 ? i / (double) (uiTilat.n - 1) : 0.0);     // kuulet sen tilan, jota muokkaat
+}
+void KohtausProcessor::muunna() { talletaPalautus(); setKuvio (ko::muunnelma (kuvio(), arpaluku())); }
+void KohtausProcessor::poistaTila (int i)
+{
+    if (uiTilat.n < 2 || i < 0 || i >= uiTilat.n) return;
+    talletaPalautus(); for (int k = i; k + 1 < uiTilat.n; ++k) uiTilat.k[(size_t) k] = uiTilat.k[(size_t) k + 1]; --uiTilat.n; valitseTila (jmin (muokattava, uiTilat.n - 1));
 }
 void KohtausProcessor::talletaPalautus()
 {
@@ -116,13 +134,15 @@ void KohtausProcessor::setCurrentProgram (int i)
 {
     ohjelma = jlimit (0, getNumPrograms() - 1, i); const auto& p = ko::presetit()[(size_t) ohjelma];
     auto a = ko::oletukset(); ko::lisaaTeksti (a, p.arvot);
-    for (auto& x : a) if (x.first != "latch") set (x.first, x.second);          // pito on soittotapa, ei osa ääntä
-    setKuvio (ko::lue (p.kuvio));
+    for (auto& x : a) if (x.first != "latch" && x.first != "m_mor") set (x.first, x.second);          // pito on soittotapa, ei osa ääntä
+    set ("m_mor", 0); uiTilat = ko::lueTilat (p.kuvio); muokattava = 0; laheta();
 }
 void KohtausProcessor::arvo (const ko::Lukot& l, bool padi)
 {
-    talletaPalautus(); auto k = uiKuvio;
-    for (auto& m : ko::arvo (k, l, (uint32_t) Random::getSystemRandom().nextInt (0x7ffffff) + 1, padi)) set (m.first, m.second);
+    talletaPalautus(); auto k = kuvio();
+    for (auto& m : ko::arvo (k, l, arpaluku(), padi)) set (m.first, m.second);
+    // muut tilat syntyvät muunnelmina uudesta, jotta morfaus pysyy samassa maailmassa
+    if (! l.rytmi) for (int i = 0; i < uiTilat.n; ++i) if (i != muokattava) uiTilat.k[(size_t) i] = ko::muunnelma (k, arpaluku());
     setKuvio (k);
 }
 
@@ -137,7 +157,7 @@ bool KohtausProcessor::lataaOma (int s, const File& f, String& virhe)
     MemoryBlock mb ((size_t) n * 2); auto* w = static_cast<int16_t*> (mb.getData()); for (int i = 0; i < n; ++i) w[i] = (int16_t) roundToInt (d.ch[0][(size_t) i] / pk * 32000.0f);
     talletaPalautus(); const auto o = "oma" + String (s + 1) + "_"; auto& t = apvts.state;
     t.setProperty (o + "nimi", f.getFileNameWithoutExtension(), nullptr); t.setProperty (o + "rate", d.rate, nullptr); t.setProperty (o + "root", d.rootHz > 20 ? d.rootHz : 261.63, nullptr); t.setProperty (o + "data", mb.toBase64Encoding(), nullptr);
-    rakennaOma (s); set ("p" + String (s + 1) + "_src", ko::lOma); set ("p" + String (s + 1) + "_muo", 0.0); setKuvio (uiKuvio); return true;
+    rakennaOma (s); set ("p" + String (s + 1) + "_src", ko::lOma); set ("p" + String (s + 1) + "_muo", 0.0); laheta(); return true;
 }
 void KohtausProcessor::rakennaOma (int s)
 {
@@ -151,7 +171,7 @@ void KohtausProcessor::lueTila()
     ohjelma = jlimit (0, getNumPrograms() - 1, (int) apvts.state.getProperty ("ohjelma", 0));
     for (int s = 0; s < 3; ++s) rakennaOma (s);
     for (int i = 0; i < 3; ++i) jaadytetty[(size_t) i] = (double) apvts.state.getProperty ("jaa" + String (i + 1), 0.0);
-    tilaLadattu = true; setKuvio (ko::lue (apvts.state.getProperty ("kuvio", "").toString().toStdString()));
+    tilaLadattu = true; uiTilat = ko::lueTilat (apvts.state.getProperty ("kuvio", "").toString().toStdString()); muokattava = jmin (muokattava, uiTilat.n - 1); laheta();
 }
 void KohtausProcessor::getStateInformation (MemoryBlock& d)
 {

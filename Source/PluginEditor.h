@@ -45,6 +45,17 @@ private:
     KohtausProcessor& proc;
 };
 
+// Tilanappi: klikkaus valitsee ja kuuntelee, oikea nappi avaa valikon. Täyttö kertoo, kuinka paljon tila nyt soi.
+class TilaNappi : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    TilaNappi (KohtausProcessor& p, int i) : proc (p), idx (i) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    KohtausProcessor& proc; int idx;
+};
+
 class KohtausEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
@@ -77,7 +88,7 @@ private:
     juce::GroupComponent gMakrot, gMuisti, gKaistat, gSuhde[3], gSoittaja[3], gHarmonia, gAika, gTila, gVektori;
     juce::ComboBox preset, teemaBox; juce::TextButton pEd, pSe, arpa, undo, sivut[2], rivit[6], padi, lukot[4], omaNappi[3];
     juce::Label sanat[3][2], kirjain[3], lukkoOtsikko, viesti;
-    std::unique_ptr<Askeleet> askeleet[3]; Vektori vektori { proc }; ko::ui::NewBadge uusi[7];
+    std::unique_ptr<Askeleet> askeleet[3]; Vektori vektori { proc }; ko::ui::NewBadge uusi[9]; std::unique_ptr<TilaNappi> tilat[ko::kTiloja]; juce::Label tilaOtsikko; juce::TextButton muunna;
     juce::MidiKeyboardComponent koskettimet;
     std::unique_ptr<juce::FileChooser> valitsija;
     juce::TooltipWindow vihjeet { this, 500 };

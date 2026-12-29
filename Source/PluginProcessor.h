@@ -32,7 +32,12 @@ public:
     void setStateInformation (const void*, int) override;
 
     // viestisäie
-    const ko::Kuvio& kuvio() const { return uiKuvio; }
+    const ko::Kuvio& kuvio() const { return uiTilat.k[(size_t) muokattava]; }        // muokattava tila
+    const ko::Tilat& tilat() const { return uiTilat; }
+    int muokattavaTila() const { return muokattava; }
+    void valitseTila (int i, bool kuuntele = true);     // i == tilojen määrä luo uuden tilan muunnelmana nykyisestä
+    void muunna();                                      // muokattavaan tilaan uusi muunnelma
+    void poistaTila (int i);
     void setKuvio (const ko::Kuvio&);
     void arvo (const ko::Lukot&, bool padi = false);
     void talletaPalautus();                       // ennen presetin vaihtoa, arvontaa tai kuvion muokkausta
@@ -50,12 +55,12 @@ public:
     std::array<std::atomic<bool>, 3> portti;
     std::array<std::atomic<int>, 3> osumia;
     std::array<std::atomic<float>, 3> muisti, taso;
-    std::atomic<float> vx { 0 }, vy { 0 };
+    std::atomic<float> vx { 0 }, vy { 0 }, morf { 0 };
 
 private:
     void lueTila();
     void rakennaOma (int s);
-    ko::Moottori moottori; ko::Param param; ko::Kuvio uiKuvio, odottava, aanen;
+    ko::Moottori moottori; ko::Param param; ko::Tilat uiTilat, odottava, aanen; int muokattava = 0; double pyora = 0; void laheta();
     std::array<std::shared_ptr<const ko::OmaSample>, 3> odottavaOma, uiOma, aaniOma;
     std::vector<std::atomic<float>*> arvot;
     juce::SpinLock lukko; std::atomic<bool> uusiKuvio { true };

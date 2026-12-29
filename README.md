@@ -33,6 +33,13 @@ joko soinnun säveliä tai asteikkoa pitkin. Yhdestä koskettimesta tulee kolmis
 
 Mykistetty soittaja muuttaa silti muita, joten siitä saa näkymättömän modulaattorin.
 
+## Morfaus ja tilat (v0.3)
+
+Kuviolla voi olla 1–4 tilaa. **Morfaus**-nuppi tai **modulaatiopyörä** kulkee niiden läpi: iskut vaihtavat kuviota yksi
+kerrallaan, heikot tahdinosat ensin ja ykkönen viimeisenä, joten välissäkin on toimiva rytmi. **+** tekee uuden tilan
+muunnelmana nykyisestä ja **MUUNNA** arpoo muokattavan tilan rytmin uusiksi. Pyörä vie nupin kohdasta viimeiseen tilaan.
+Kokeile presettiä Muodonmuuttaja.
+
 ## Aaltosekvenssit ja padit (v0.2)
 
 - **Häivytys** (soittajan säädin): jokainen askel häipyy seuraavaan sen sijaan, että se alkaisi alusta. Näin syntyvät

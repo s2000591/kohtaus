@@ -39,7 +39,7 @@ inline const std::vector<Maar>& maaritykset()
         }
         // v0.2: uudet parametrit aina listan loppuun
         for (int i = 0; i < 3; ++i) m.push_back ({ "p" + std::to_string (i + 1) + "_hai", "Häivytys", 0, 1, 0, 0 });
-        for (auto& x : std::vector<Maar> { { "lev", "Leveys", 0, 1, 0, 0 }, { "vmaa", "Vektorin määrä", 0, 1, 0, 0 }, { "vx", "Vektori X", -1, 1, 0, 0 }, { "vy", "Vektori Y", -1, 1, 0, 0 }, { "vkoko", "Radan koko", 0, 1, .6, 0 }, { "vrata", "Vektorin rata", 0, raCount - 1, 1, 1 }, { "vaika", "Kierros", 0, 4, 2, 1 } }) m.push_back (x);
+        for (auto& x : std::vector<Maar> { { "lev", "Leveys", 0, 1, 0, 0 }, { "vmaa", "Vektorin määrä", 0, 1, 0, 0 }, { "vx", "Vektori X", -1, 1, 0, 0 }, { "vy", "Vektori Y", -1, 1, 0, 0 }, { "vkoko", "Radan koko", 0, 1, .6, 0 }, { "vrata", "Vektorin rata", 0, raCount - 1, 1, 1 }, { "vaika", "Kierros", 0, 4, 2, 1 }, { "m_mor", "Morfaus", 0, 1, 0, 0 } }) m.push_back (x);
         return m;
     }();
     return v;
@@ -63,8 +63,14 @@ template <class F> void lueParam (F&& f, Param& p, kseq::Kaistat& k)
     }
     for (int r = 0; r < 3; ++r) { auto& q = p.r[(size_t) r]; q.kun = std::clamp ((int) n(), 0, 2); q.kohde = std::clamp ((int) n(), 0, 2); q.teko = (int) n(); q.maara = n(); }
     for (auto& q : p.s) q.hai = n();
-    p.leveys = n(); p.vMaara = n(); p.vX = n(); p.vY = n(); p.vKoko = n(); p.vRata = (int) n(); p.vTahtia = 1 << std::clamp ((int) n(), 0, 4);
+    p.leveys = n(); p.vMaara = n(); p.vX = n(); p.vY = n(); p.vKoko = n(); p.vRata = (int) n(); p.vTahtia = 1 << std::clamp ((int) n(), 0, 4); p.morfaus = n();
 }
-inline void asetaKuvio (kseq::Kaistat& k, const Kuvio& q)
-{ for (size_t s = 0; s < 3; ++s) { const int j = k.soittaja[s].jako; const bool b = k.soittaja[s].sidottu; k.soittaja[s] = q.s[s]; k.soittaja[s].jako = j; k.soittaja[s].sidottu = b; } k.siemen = q.siemen; }
+// m = 0..1 kaikkien tilojen läpi; Kaistat morfaa kahta vierekkäistä
+inline void asetaTilat (kseq::Kaistat& k, const Tilat& t, double m)
+{
+    const double q = std::clamp (m, 0.0, 1.0) * (t.n - 1); const int i = std::clamp ((int) q, 0, std::max (0, t.n - 2)), j = std::min (t.n - 1, i + 1);
+    for (size_t s = 0; s < 3; ++s) { const int jako = k.soittaja[s].jako; const bool b = k.soittaja[s].sidottu; k.soittaja[s] = t.k[(size_t) i].s[s]; k.toinen[s] = t.k[(size_t) j].s[s]; k.soittaja[s].jako = k.toinen[s].jako = jako; k.soittaja[s].sidottu = k.toinen[s].sidottu = b; }
+    k.morfaus = t.n > 1 ? q - i : 0.0; k.siemen = t.k[0].siemen;
+}
+inline void asetaKuvio (kseq::Kaistat& k, const Kuvio& q) { Tilat t; t.k[0] = q; asetaTilat (k, t, 0); }
 } // namespace ko
