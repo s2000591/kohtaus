@@ -1,6 +1,6 @@
 #pragma once
 // Kuviot tekstinä (tallennus, presetit) ja musikaalinen arvonta. Ei JUCEa.
-//   soittaja = isku;sävel;ääni;sävy;pituus      esim.  X..x..x-;0 0 2 4;-;0 1 -1;21
+//   soittaja = isku;sävel;ääni;sävy;pituus;muoto      esim.  X..x..x-;0 0 2 4;-;0 1 -1;21;0 2
 //   isku: . tauko, - hiljainen, x tavallinen, X aksentti · ääni: - = soittajan oma, muuten lähteen numero · pituus: 0..4
 //   kokonaisuus = soittaja|soittaja|soittaja|siemen
 #include <sstream>
@@ -13,10 +13,10 @@
 namespace ko
 {
 struct Kuvio { std::array<kseq::Soittaja, kseq::kSoittajat> s; uint32_t siemen = 1; };
-enum RiviId { rIsku = 0, rSavel, rAani, rSavy, rPituus, rCount };
-inline kseq::Rivi& rivi (kseq::Soittaja& s, int r) { return r == rIsku ? s.isku : r == rSavel ? s.savel : r == rAani ? s.aani : r == rSavy ? s.savy : s.pituus; }
+enum RiviId { rIsku = 0, rSavel, rAani, rSavy, rPituus, rMuoto, rCount };
+inline kseq::Rivi& rivi (kseq::Soittaja& s, int r) { return r == rIsku ? s.isku : r == rSavel ? s.savel : r == rAani ? s.aani : r == rSavy ? s.savy : r == rPituus ? s.pituus : s.muoto; }
 inline const kseq::Rivi& rivi (const kseq::Soittaja& s, int r) { return rivi (const_cast<kseq::Soittaja&> (s), r); }
-inline int riviMin (int r) { return r == rSavel ? -14 : r == rAani ? -1 : r == rSavy ? -4 : 0; }
+inline int riviMin (int r) { return r == rSavel ? -14 : r == rAani ? -1 : r == rSavy || r == rMuoto ? -4 : 0; }
 inline int riviMax (int r) { return r == rIsku ? 3 : r == rSavel ? 14 : r == rAani ? lCount - 1 : 4; }
 inline int riviOletus (int r) { return r == rAani ? -1 : r == rPituus ? 2 : 0; }
 
@@ -45,7 +45,7 @@ inline Kuvio lue (const std::string& t)
     Kuvio k; std::stringstream a (t); std::string p;
     for (int s = 0; s < kseq::kSoittajat; ++s)
     {
-        for (int r = 0; r < rCount; ++r) rivi (k.s[(size_t) s], r).v.fill ((int8_t) riviOletus (r));
+        for (int r = 0; r < rCount; ++r) { rivi (k.s[(size_t) s], r).v.fill ((int8_t) riviOletus (r)); if (r == rMuoto) k.s[(size_t) s].muoto.n = 1; }     // v0.1:n kuvioissa ei ole muoto-riviä
         if (! std::getline (a, p, '|')) continue;
         std::stringstream b (p); std::string q;
         for (int r = 0; r < rCount && std::getline (b, q, ';'); ++r)
@@ -67,8 +67,10 @@ inline Kuvio lue (const std::string& t)
 struct Lukot { bool rytmi = false, savelet = false, aanet = false, kohtaamiset = false; };
 using Muutokset = std::vector<std::pair<std::string, double>>;
 
-inline Muutokset arvo (Kuvio& k, const Lukot& l, uint32_t siemen)
+inline Muutokset arvoPadi (Kuvio& k, const Lukot& l, uint32_t siemen);
+inline Muutokset arvo (Kuvio& k, const Lukot& l, uint32_t siemen, bool padi = false)
 {
+    if (padi) return arvoPadi (k, l, siemen);
     uint32_t x = siemen * 2654435761u + 12345; if (! x) x = 1;
     auto u = [&] { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 8) * (1.0 / 16777216.0); };
     auto ri = [&] (int a, int b) { return a + (int) (u() * (b - a + 1)) % std::max (1, b - a + 1); };
@@ -117,7 +119,7 @@ inline Muutokset arvo (Kuvio& k, const Lukot& l, uint32_t siemen)
             set (s, "sav", s == 0 ? 0.25 + 0.4 * u() : 0.3 + 0.5 * u()); set (s, "muo", u()); set (s, "att", s == 0 ? 0.0 : u() < 0.8 ? 0.0 : 0.3 * u());
             set (s, "dec", s == 0 ? 0.35 + 0.25 * u() : s == 1 ? 0.35 + 0.45 * u() : 0.45 + 0.4 * u());
             set (s, "soi", s == 0 ? 2 : s == 1 ? pick ({ 1, 1, 3, 0 }) : pick ({ 3, 1, 0 })); set (s, "til", s == 0 ? 0.05 : 0.2 + 0.45 * u()); set (s, "pan", s == 0 ? 0.0 : (s == 1 ? -0.35 : 0.35) * u());
-            set (s, "lvl", s == 0 ? 0.80 : s == 1 ? 0.70 : 0.74);
+            set (s, "lvl", s == 0 ? 0.80 : s == 1 ? 0.70 : 0.74); set (s, "hai", 0.0); k.s[(size_t) s].muoto.n = 1; k.s[(size_t) s].muoto.v.fill (0);
             auto& q = k.s[(size_t) s]; q.aani.n = 1; q.aani.v.fill (-1); q.savy.n = pick ({ 3, 4, 5, 7, 8 }); for (auto& v : q.savy.v) v = (int8_t) (u() < 0.45 ? 0 : ri (-2, 3));
             if (u() < (s == 0 ? 0.15 : 0.45))      // aaltosekvenssi: muutama vieras ääni askelten väliin
             {
@@ -134,6 +136,39 @@ inline Muutokset arvo (Kuvio& k, const Lukot& l, uint32_t siemen)
             const int pr = i == 0 ? first : i == 1 ? 1 - first + (u() < 0.5 ? 2 : 0) : ri (2, 5); int t; do t = ri (0, 9); while (t == prev || (i > 1 && t == 7)); prev = t;
             const std::string id = "r" + std::to_string (i + 1) + "_"; m.push_back ({ id + "kun", parit[pr][0] }); m.push_back ({ id + "koh", parit[pr][1] }); m.push_back ({ id + "tek", t }); m.push_back ({ id + "maa", i == 2 && u() < 0.4 ? 0.0 : 0.4 + 0.45 * u() });
         }
+    }
+    return m;
+}
+// Padiarvonta: A on kuljettava aaltosekvenssi (ristihäivytetty), B hitaasti vaihtuva matto, C harva yllätys kaukana tilassa.
+inline Muutokset arvoPadi (Kuvio& k, const Lukot& l, uint32_t siemen)
+{
+    uint32_t x = siemen * 2654435761u + 999; if (! x) x = 1; auto u = [&] { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 8) * (1.0 / 16777216.0); }; for (int i = 0; i < 4; ++i) u();
+    auto pick = [&] (std::initializer_list<int> v) { return *(v.begin() + std::min ((int) v.size() - 1, (int) (u() * (double) v.size()))); };
+    Muutokset m; auto set = [&] (int s, const char* n, double v) { m.push_back ({ "p" + std::to_string (s + 1) + "_" + n, v }); }; auto g = [&] (const char* n, double v) { m.push_back ({ n, v }); };
+    if (! l.rytmi)
+    {
+        k.siemen = 1 + (uint32_t) (u() * 9998); const int n[3] = { pick ({ 5, 7, 8, 8, 11, 16 }), pick ({ 1, 2, 3 }), pick ({ 5, 7, 9, 11 }) };
+        for (int s = 0; s < 3; ++s) { auto& q = k.s[(size_t) s]; q.isku.n = n[s]; for (int i = 0; i < kseq::kAskeleet; ++i) q.isku.v[(size_t) i] = (int8_t) (s == 2 ? (i == 0 || i == n[2] - 4 ? 2 : 0) : i == 0 ? 3 : s == 0 && u() < 0.16 ? 0 : 2); q.pituus.n = 1; q.pituus.v.fill (4); }
+        set (0, "div", pick ({ 2, 4, 4, 4, 5 })); set (1, "div", pick ({ 6, 7 })); set (2, "div", pick ({ 4, 6 })); g ("swing", 0); g ("m_vai", 0.6);
+        g ("vrata", pick ({ 1, 2, 3, 4 })); g ("vaika", pick ({ 1, 2, 3 })); g ("vmaa", 0.35 + 0.4 * u()); g ("vkoko", 0.45 + 0.35 * u()); g ("vx", 0); g ("vy", 0);
+    }
+    if (! l.savelet) for (int s = 0; s < 3; ++s) { auto& q = k.s[(size_t) s].savel; q.n = s == 0 ? pick ({ 1, 3, 4, 6 }) : s == 1 ? 1 : pick ({ 2, 3 }); int d = 0; for (int i = 0; i < kseq::kAskeleet; ++i) { q.v[(size_t) i] = (int8_t) (i == 0 ? 0 : d); d = std::clamp (d + pick ({ 0, 1, 2, -1, 0 }), -1, 4); } }
+    if (! l.aanet)
+    {
+        const int vari[3] = { pick ({ lMatto, lAalto, lLasi }), pick ({ lMatto, lKuoro, lSupersaha, lMatto }), pick ({ lKello, lLasi, lHaukku, lKieli, lKupla }) }; const int lisa[3] = { pick ({ lLasi, lKello }), pick ({ lKuoro, lPulssi, lFm }), pick ({ lMatto, lAalto, lKieli }) };
+        for (int s = 0; s < 3; ++s)
+        {
+            set (s, "src", vari[s]); set (s, "okt", s == 1 ? pick ({ 0, -1 }) : s == 0 ? 0 : pick ({ 0, 1 })); set (s, "sav", (s == 1 ? 0.28 : 0.35) + 0.25 * u()); set (s, "muo", 0.2 + 0.6 * u()); set (s, "att", s == 1 ? 0.4 : 0); set (s, "dec", s == 2 ? 0.8 : 1.0);
+            set (s, "hai", s == 0 ? 0.45 + 0.5 * u() : s == 1 ? 0.7 + 0.3 * u() : 0.0); set (s, "soi", s == 2 ? pick ({ 1, 3 }) : 0); set (s, "lvl", s == 0 ? 0.68 : s == 1 ? 0.62 : 0.55); set (s, "til", s == 2 ? 0.7 : 0.4); set (s, "pan", s == 2 ? 0.5 * u() - 0.25 : 0.0);
+            auto& q = k.s[(size_t) s]; q.aani.n = 1; q.aani.v.fill (-1); q.savy.n = pick ({ 3, 5, 7 }); for (auto& v : q.savy.v) v = (int8_t) pick ({ -1, 0, 0, 1, 2 }); q.muoto.n = pick ({ 4, 5, 6, 7 }); for (auto& v : q.muoto.v) v = (int8_t) (s == 2 ? 0 : pick ({ -4, -2, -1, 0, 1, 3, 4 }));
+            if (s == 0) { q.aani.n = pick ({ 4, 5, 7, 8 }); for (auto& v : q.aani.v) v = (int8_t) (u() < 0.45 ? -1 : lisa[(size_t) pick ({ 0, 1, 2 })]); }
+        }
+        g ("lev", 0.3 + 0.4 * u()); g ("rlv", 0.4 + 0.2 * u()); g ("rsz", 0.65 + 0.2 * u()); g ("m_sul", 0.2);
+    }
+    if (! l.kohtaamiset)
+    {
+        static const int P[3][2] = { { 2, 0 }, { 0, 1 }, { 1, 2 } }; const int T[3] = { pick ({ 5, 7, 4 }), pick ({ 1, 3, 0 }), pick ({ 2, 5, 7 }) };
+        for (int i = 0; i < 3; ++i) { const std::string id = "r" + std::to_string (i + 1) + "_"; g ((id + "kun").c_str(), P[i][0]); g ((id + "koh").c_str(), P[i][1]); g ((id + "tek").c_str(), T[i]); g ((id + "maa").c_str(), T[i] == 0 ? 0.2 : 0.3 + 0.3 * u()); }
     }
     return m;
 }

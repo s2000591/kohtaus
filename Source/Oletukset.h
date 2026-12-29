@@ -37,6 +37,9 @@ inline const std::vector<Maar>& maaritykset()
             const std::string p = "r" + std::to_string (i + 1) + "_"; static const int K[3] = { 0, 1, 2 }, T[3] = { 2, 2, 1 }, V[3] = { 0, 2, 3 };
             m.push_back ({ p + "kun", "Kun", 0, 2, (double) K[i], 1 }); m.push_back ({ p + "koh", "Kohde", 0, 2, (double) T[i], 1 }); m.push_back ({ p + "tek", "Teko", 0, 9, (double) V[i], 1 }); m.push_back ({ p + "maa", "Määrä", 0, 1, i == 2 ? 0.0 : .5, 0 });
         }
+        // v0.2: uudet parametrit aina listan loppuun
+        for (int i = 0; i < 3; ++i) m.push_back ({ "p" + std::to_string (i + 1) + "_hai", "Häivytys", 0, 1, 0, 0 });
+        for (auto& x : std::vector<Maar> { { "lev", "Leveys", 0, 1, 0, 0 }, { "vmaa", "Vektorin määrä", 0, 1, 0, 0 }, { "vx", "Vektori X", -1, 1, 0, 0 }, { "vy", "Vektori Y", -1, 1, 0, 0 }, { "vkoko", "Radan koko", 0, 1, .6, 0 }, { "vrata", "Vektorin rata", 0, raCount - 1, 1, 1 }, { "vaika", "Kierros", 0, 4, 2, 1 } }) m.push_back (x);
         return m;
     }();
     return v;
@@ -59,7 +62,9 @@ template <class F> void lueParam (F&& f, Param& p, kseq::Kaistat& k)
         k.soittaja[(size_t) s].jako = kJaot[std::clamp ((int) n(), 0, 7)]; q.mute = n() > .5;
     }
     for (int r = 0; r < 3; ++r) { auto& q = p.r[(size_t) r]; q.kun = std::clamp ((int) n(), 0, 2); q.kohde = std::clamp ((int) n(), 0, 2); q.teko = (int) n(); q.maara = n(); }
+    for (auto& q : p.s) q.hai = n();
+    p.leveys = n(); p.vMaara = n(); p.vX = n(); p.vY = n(); p.vKoko = n(); p.vRata = (int) n(); p.vTahtia = 1 << std::clamp ((int) n(), 0, 4);
 }
 inline void asetaKuvio (kseq::Kaistat& k, const Kuvio& q)
-{ for (size_t s = 0; s < 3; ++s) { const int j = k.soittaja[s].jako; k.soittaja[s] = q.s[s]; k.soittaja[s].jako = j; } k.siemen = q.siemen; }
+{ for (size_t s = 0; s < 3; ++s) { const int j = k.soittaja[s].jako; const bool b = k.soittaja[s].sidottu; k.soittaja[s] = q.s[s]; k.soittaja[s].jako = j; k.soittaja[s].sidottu = b; } k.siemen = q.siemen; }
 } // namespace ko

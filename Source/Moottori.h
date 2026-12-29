@@ -5,6 +5,7 @@
 #include <vector>
 #include "Aanet.h"
 #include "Delays.h"
+#include "Fx.h"
 #include "Harmonia.h"
 #include "Kaistat.h"
 #include "Kohtaaminen.h"
@@ -13,10 +14,28 @@
 
 namespace ko
 {
-constexpr int kSoittajat = kseq::kSoittajat, kSuhteet = 3, kAania = 8;
+constexpr int kSoittajat = kseq::kSoittajat, kSuhteet = 3, kAania = 14;
 enum Soitto { sSointu = 0, sArppi, sMatalin, sYlin, sKaikki };
 
-struct SoittajaP { int lahde = 0, soitto = 0, okt = 0; double savy = 0.5, muoto = 0.5, att = 0, dec = 0.5, taso = 0.8, pan = 0, tila = 0.2; bool mute = false; };
+struct SoittajaP { int lahde = 0, soitto = 0, okt = 0; double savy = 0.5, muoto = 0.5, att = 0, dec = 0.5, taso = 0.8, pan = 0, tila = 0.2; bool mute = false; double hai = 0; };
+// Vektori: piste kolmiossa, jonka kulmissa ovat soittajat (A ylävasen, B yläoikea, C alhaalla). Rata kiertää tempossa.
+enum Rata { raPaikallaan = 0, raYmpyra, raKahdeksikko, raKolmio, raVaellus, raCount };
+inline void vektoriPiste (int rata, double kierros, double koko, double& x, double& y)
+{
+    const double a = 2 * 3.14159265358979 * kierros; double dx = 0, dy = 0;
+    if (rata == raYmpyra) { dx = std::sin (a); dy = std::cos (a); }
+    else if (rata == raKahdeksikko) { dx = std::sin (a); dy = std::sin (2 * a) * 0.8; }
+    else if (rata == raKolmio) { static const double c[3][2] = { { -.87, .5 }, { .87, .5 }, { 0, -1 } }; double q = (kierros - std::floor (kierros)) * 3; const int i = std::min (2, (int) q); q -= i; q = q * q * (3 - 2 * q); dx = c[i][0] * (1 - q) + c[(i + 1) % 3][0] * q; dy = c[i][1] * (1 - q) + c[(i + 1) % 3][1] * q; }
+    else if (rata == raVaellus) { dx = 0.6 * std::sin (a) + 0.5 * std::sin (3 * a + 1.1); dy = 0.6 * std::cos (2 * a + 0.4) + 0.5 * std::sin (5 * a); }
+    x = std::clamp (x + dx * koko, -1.0, 1.0); y = std::clamp (y + dy * koko, -1.0, 1.0);
+}
+inline void vektoriTasot (double x, double y, double maara, double* g)
+{
+    static const double c[3][2] = { { -.87, .5 }, { .87, .5 }, { 0, -1 } }; double w[3], s = 0;
+    for (int i = 0; i < 3; ++i) { w[i] = std::max (0.0, 1.0 / 3 + 2.0 / 3 * (x * c[i][0] + y * c[i][1])); s += w[i]; }
+    for (int i = 0; i < 3; ++i) g[i] = 1 - maara + maara * std::min (1.45, std::sqrt (3.0 * w[i] / std::max (1e-6, s)));
+}
+
 struct SuhdeP { int kun = 0, kohde = 1, teko = 0; double maara = 0; };
 struct Param
 {
@@ -24,6 +43,7 @@ struct Param
     double kohtaamiset = 0.5, sulaminen = 0.2, villiys = 0, kirkkaus = 0.5, muisti = 0;
     int avain = 0, laji = 0; bool sointu = true, jaada = false, nuotista = false, pito = false;
     double swing = 0, dAika = 0.75, dFb = 0.4, dTaso = 0.3, kKoko = 0.5, kTaso = 0.3, ulos = 1;
+    double leveys = 0, vMaara = 0, vX = 0, vY = 0, vKoko = 0.6; int vRata = 0, vTahtia = 4;
 };
 
 class Moottori
@@ -34,13 +54,13 @@ public:
         fs = sampleRate; kfx::Aaltopankki::get(); uint32_t s = 1;
         for (auto& v : aani) for (auto& a : v) a.prepare (fs, s++);
         for (auto& k : teko) k.prepare (fs);
-        viive.prepare (fs, 2.5); viive.setMode (1); viive.setFilters (170, 7500); sali.prepare (fs); turva.prepare (fs);
+        viive.prepare (fs, 2.5); viive.setMode (1); viive.setFilters (170, 7500); sali.prepare (fs); turva.prepare (fs); kuoro.prepare (fs);
         held.reserve (32); sorted.reserve (32); for (auto& w : kimmo) w.n = 0; lastTick = -999999; vapaa = 0; tilt[0] = tilt[1] = 0; kM.fill (0.8);
         for (auto& x : post) x = 0;
     }
     kseq::Kaistat kaistat;                       // kuvio ja sekvensserimakrot
     std::array<double, kSuhteet> jaadytetty {};  // muistin talletettu tila (JÄÄDYTÄ)
-    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; }
+    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; for (size_t i = 0; i < kSoittajat; ++i) kaistat.soittaja[i].sidottu = q.s[i].hai > 0.005; kuoro.set (q.leveys); }
     void setOma (int i, std::shared_ptr<const OmaSample> s) { std::swap (oma[(size_t) i], s); }
 
     void noteOn (int n, double v)
@@ -81,6 +101,12 @@ public:
                 else if (myohassa) tikki (tk, bpm);
                 vapaa += inc;
             }
+            if ((i & 31) == 0)
+            {
+                vx = p.vX; vy = p.vY; vektoriPiste (p.vRata, (kayta || ! held.empty() ? pos : vapaa) / (4.0 * std::max (1, p.vTahtia)), p.vKoko, vx, vy);
+                vektoriTasot (vx, vy, p.vMaara, vg);
+            }
+            ++kello;
             float l, r; nayte (l, r); L[i] = l; R[i] = r;
         }
         turva.process (L, R, n);
@@ -93,6 +119,8 @@ public:
     double muisti (int i) const { return p.jaada ? jaadytetty[(size_t) i] : kohtaamiset.muisti (i); }
     int osumia (int i) const { return osuma[(size_t) i]; }
     double tasoOf (int s) const { return mittari[(size_t) s]; }
+    double vektoriX() const { return vx; }
+    double vektoriY() const { return vy; }
     int soiviaAania() const { int c = 0; for (auto& v : aani) for (auto& a : v) c += a.active(); return c; }
 
 private:
@@ -131,7 +159,7 @@ private:
             {
                 ++osuma[(size_t) i]; const int s = p.r[(size_t) i].kohde, n = teko[(size_t) i].kimmot();
                 if (n > 1 && viim[(size_t) s].pituus > 0)
-                { auto& k = kimmo[(size_t) s]; k.n = n - 1; k.vali = std::max (0.022 * fs, (double) kaistat.soittaja[(size_t) s].jako * spt * std::max (1.0, std::round (viim[(size_t) s].pituus / (double) kaistat.soittaja[(size_t) s].jako)) / n); k.t = k.vali; k.v = 0.8; }
+                { auto& k = kimmo[(size_t) s]; k.n = n - 1; k.vali = std::max (0.022 * fs, (double) kaistat.soittaja[(size_t) s].jako * spt * std::max (1.0, std::round (std::min (viim[(size_t) s].pituus, 4 * kaistat.soittaja[(size_t) s].jako) / (double) kaistat.soittaja[(size_t) s].jako)) / n); k.t = k.vali; k.v = 0.8; }
             }
     }
 
@@ -166,15 +194,21 @@ private:
             m = std::clamp (m + kroma + 12 * q.okt, 0, 127);
             Nuotti t; t.lahde = a.aani >= 0 && a.aani < lCount ? a.aani : q.lahde; t.hz = hz (m);
             t.voima = std::clamp ((a.voima == 3 ? 1.0 : a.voima == 2 ? 0.72 : 0.36) * (0.45 + 0.55 * haly) * kerroin, 0.0, 1.0);
-            t.savy = std::clamp (savy + (a.voima == 3 ? 0.08 : 0.0), 0.0, 1.0); t.muoto = std::clamp (q.muoto, 0.0, 1.0);
+            t.savy = std::clamp (savy + (a.voima == 3 ? 0.08 : 0.0), 0.0, 1.0); t.muoto = std::clamp (q.muoto + a.muoto * 0.11, 0.0, 1.0);
             t.pituus = std::max (0.012, a.pituus * spt / fs);
             t.att = 0.001 + 0.9 * std::pow (q.att, 2.5) + std::pow (p.sulaminen, 2.5) * std::min (0.9, sp * 1.5);
             t.pito = q.dec > 0.985; t.dec = 0.02 * std::pow (150.0, q.dec); t.rel = std::max (0.012, std::min (1.2, t.dec * 0.5)) + 1.6 * std::pow (p.sulaminen, 2.0);
+            if (q.hai > 0.005)      // aaltosekvenssi: askel häipyy seuraavaan, joka alkaa samalla hetkellä kun tämä alkaa hiljetä
+            {
+                t.hai = std::max (0.004, q.hai * sp); t.aika = (double) kello / fs; t.pito = true;
+                t.pituus = (at0 (a) ? a.pituus * spt : kaistat.seuraavaan (s, tk) * spt) / fs;
+            }
             t.pan = n > 1 ? 0.7 * (2.0 * i / (n - 1.0) - 1.0) : 0.0;
             if (n > 1) t.voima *= 1.0 / std::sqrt (0.4 + 0.6 * n);
             viimHz[(size_t) s] = t.hz; aloita (s, t);
         }
     }
+    static bool at0 (const kseq::Askel& a) { return a.pituus < kseq::kSidottu; }   // kimpoava toisto antaa oman pituutensa
     double velocity() const { double v = 0; for (auto& h : held) v += h.second; return held.empty() ? 1.0 : v / (double) held.size(); }
     void aloita (int s, const Nuotti& t)
     {
@@ -226,11 +260,12 @@ private:
         for (int s = 0; s < kSoittajat; ++s)
         {
             const auto& q = p.s[(size_t) s]; post[s] = 0.5 * (x[s][0] + x[s][1]);
-            auto& g = kM[(size_t) s]; g += 0.0015 * ((q.mute ? 0.0 : q.taso * q.taso) - g);
+            auto& g = kM[(size_t) s]; g += 0.0015 * ((q.mute ? 0.0 : q.taso * q.taso * vg[s]) - g);
             const double pl = std::min (1.0, 1.0 - q.pan), pr = std::min (1.0, 1.0 + q.pan), l = x[s][0] * g * pl, r = x[s][1] * g * pr;
             mittari[(size_t) s] = std::max (mittari[(size_t) s] * 0.99985, std::abs (l) + std::abs (r));
             mL += l; mR += r; dl += l * q.tila; dr += r * q.tila; kl += l * q.tila; kr += r * q.tila;
         }
+        if (p.leveys > 0.003) { float u = (float) mL, v = (float) mR; kuoro.process (u, v); mL = u; mR = v; }
         float a = (float) dl, b = (float) dr; viive.process (a, b);
         float c = (float) (kl + 0.35 * a * p.dTaso), d = (float) (kr + 0.35 * b * p.dTaso); sali.process (c, d);
         mL += 1.3 * p.dTaso * a + 1.5 * p.kTaso * c; mR += 1.3 * p.dTaso * b + 1.5 * p.kTaso * d;
@@ -253,6 +288,7 @@ private:
     std::vector<std::pair<int, double>> held; std::vector<int> sorted;
     std::array<kseq::Askel, kSoittajat> viim {}; std::array<long, kSoittajat> viimT {}; std::array<double, kSoittajat> viimHz { 220, 220, 220 }, kM {}, mittari {};
     std::array<Kimmo, kSoittajat> kimmo; std::array<int, kSuhteet> osuma {};
-    kfx::Perusviive viive; kfx::Sali sali; kh::SafetyChain turva;
+    kfx::Perusviive viive; kfx::Sali sali; kh::SafetyChain turva; kfx::Ensemble kuoro;
+    double vx = 0, vy = 0, vg[kSoittajat] { 1, 1, 1 }; long long kello = 0;
 };
 } // namespace ko
