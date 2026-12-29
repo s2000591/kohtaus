@@ -43,7 +43,7 @@ struct Param
     double kohtaamiset = 0.5, sulaminen = 0.2, villiys = 0, kirkkaus = 0.5, muisti = 0;
     int avain = 0, laji = 0; bool sointu = true, jaada = false, nuotista = false, pito = false;
     double swing = 0, dAika = 0.75, dFb = 0.4, dTaso = 0.3, kKoko = 0.5, kTaso = 0.3, ulos = 1;
-    double leveys = 0, vMaara = 0, vX = 0, vY = 0, vKoko = 0.6; int vRata = 0, vTahtia = 4;
+    double leveys = 0, vMaara = 0, vX = 0, vY = 0, vKoko = 0.6; int vRata = 0, vTahtia = 4; double morfaus = 0;
 };
 
 class Moottori
@@ -60,7 +60,7 @@ public:
     }
     kseq::Kaistat kaistat;                       // kuvio ja sekvensserimakrot
     std::array<double, kSuhteet> jaadytetty {};  // muistin talletettu tila (JÄÄDYTÄ)
-    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; for (size_t i = 0; i < kSoittajat; ++i) kaistat.soittaja[i].sidottu = q.s[i].hai > 0.005; kuoro.set (q.leveys); }
+    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; for (size_t i = 0; i < kSoittajat; ++i) kaistat.soittaja[i].sidottu = kaistat.toinen[i].sidottu = q.s[i].hai > 0.005; kuoro.set (q.leveys); }
     void setOma (int i, std::shared_ptr<const OmaSample> s) { std::swap (oma[(size_t) i], s); }
 
     void noteOn (int n, double v)
@@ -193,7 +193,7 @@ private:
             int m = p.sointu ? soinnulla (sorted, nuotit[i], aste, p.avain, p.laji) : asteikolla (nuotit[i], aste, p.avain, p.laji);
             m = std::clamp (m + kroma + 12 * q.okt, 0, 127);
             Nuotti t; t.lahde = a.aani >= 0 && a.aani < lCount ? a.aani : q.lahde; t.hz = hz (m);
-            t.voima = std::clamp ((a.voima == 3 ? 1.0 : a.voima == 2 ? 0.72 : 0.36) * (0.45 + 0.55 * haly) * kerroin, 0.0, 1.0);
+            t.voima = std::clamp ((a.voima == 3 ? 1.0 : a.voima == 2 ? 0.72 : 0.36) * (0.45 + 0.55 * haly) * kerroin * a.vahvuus, 0.0, 1.0);
             t.savy = std::clamp (savy + (a.voima == 3 ? 0.08 : 0.0), 0.0, 1.0); t.muoto = std::clamp (q.muoto + a.muoto * 0.11, 0.0, 1.0);
             t.pituus = std::max (0.012, a.pituus * spt / fs);
             t.att = 0.001 + 0.9 * std::pow (q.att, 2.5) + std::pow (p.sulaminen, 2.5) * std::min (0.9, sp * 1.5);

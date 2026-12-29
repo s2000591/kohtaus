@@ -61,6 +61,31 @@ inline Kuvio lue (const std::string& t)
     return k;
 }
 
+// Tilat: 1..4 kuviota, joiden läpi MORFAUS kulkee. Tekstinä kauttaviivalla erotettuna, joten v0.1:n kuvio on yksi tila.
+constexpr int kTiloja = 4;
+struct Tilat { std::array<Kuvio, kTiloja> k; int n = 1; };
+inline std::string kirjoita (const Tilat& t) { std::string o; for (int i = 0; i < t.n; ++i) o += (i ? "/" : "") + kirjoita (t.k[(size_t) i]); return o; }
+inline Tilat lueTilat (const std::string& s)
+{ Tilat t; std::stringstream a (s); std::string p; t.n = 0; while (t.n < kTiloja && std::getline (a, p, '/')) t.k[(size_t) t.n++] = lue (p); if (t.n == 0) { t.k[0] = lue (""); t.n = 1; } for (int i = t.n; i < kTiloja; ++i) t.k[(size_t) i] = t.k[0]; return t; }
+
+// Muunnelma: uusi rytmi samoista aineksista. Äänet, sävyt ja pituudet säilyvät, iskut ja kaistan pituus muuttuvat, melodia kääntyy hieman.
+inline Kuvio muunnelma (const Kuvio& k0, uint32_t siemen)
+{
+    Kuvio k = k0; uint32_t x = siemen * 2654435761u + 31; if (! x) x = 1; auto u = [&] { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 8) * (1.0 / 16777216.0); }; for (int i = 0; i < 4; ++i) u();
+    for (int s = 0; s < 3; ++s)
+    {
+        auto& r = k.s[(size_t) s].isku; int h = 0; for (int i = 0; i < r.n; ++i) h += r.v[(size_t) i] > 0; if (h == 0) continue;
+        if (r.n >= 4)
+        {
+            static const int D[6] = { -3, -2, -1, 1, 2, 3 }; int n = r.n + (s == 0 && r.n % 8 == 0 ? 0 : D[(int) (u() * 6)]); n = std::clamp (n, 3, kseq::kAskeleet);
+            int hh = h; while (hh == h || hh < 1 || hh > n) { hh = h + (int) (u() * 7) - 3; if (n < 2) break; }
+            const int rot = s == 0 ? 0 : (int) (u() * n); r.n = n; for (int i = 0; i < kseq::kAskeleet; ++i) { const int j = (i + rot) % n; r.v[(size_t) i] = (int8_t) (i < n && (j * hh) % n < hh ? (i == 0 || u() < 0.2 ? 3 : u() < 0.2 ? 1 : 2) : 0); }
+        }
+        auto& m = k.s[(size_t) s].savel; if (m.n > 2) { for (int i = 1; i < m.n; ++i) if (u() < 0.35) m.v[(size_t) i] = (int8_t) std::clamp (m.v[(size_t) i] + (u() < 0.5 ? 1 : -1), -7, 7); }
+    }
+    return k;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Arvonta. Jokaisella soittajalla on rooli: A pitää pohjan, B kuljettaa melodiaa, C on harva ja outo. Rytmit ovat
 // euklidisia, sävelet lyhyitä motiiveja soinnun sävelillä, ja lähteet valitaan roolin mukaan.
