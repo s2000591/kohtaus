@@ -1,0 +1,70 @@
+# Kohtaus
+
+Rytmisyntikka, jossa **äänet reagoivat toisiinsa vain silloin, kun ne osuvat päällekkäin**. Kolme soittajaa kulkee
+tempossa omia, eripituisia kaistojaan. Kun kaksi kohtaa, toinen muuttaa toista: haukku alkaa puhua basson äänellä,
+jäätyy kellon säveleen tai murenee.
+
+Pidä sointu pohjassa (tai paina PITO) ja kierrä makroja. ARVO tekee uuden kohtauksen, ja lukoilla pidät siitä sen, mistä pidät.
+Windows VST3 ja erillinen ohjelma. Tekijä Attic Workshop.
+
+![Kohtaus](docs/kuvat/soitto.png)
+
+## Makrot
+
+| Makro | Mitä tekee |
+|---|---|
+| **Tiheys** | Keskellä kuvio soi kuten se on kirjoitettu. Alas: vain tärkeimmät iskut. Ylös: tauot täyttyvät hiljaisilla haamunuoteilla |
+| **Vaihe** | Kuinka kauas eripituiset kaistat ajautuvat toisistaan: paluu yhteen 1, 2 tai 4 tahdin välein, vapaa, tai lisäkierto (+1, +2) |
+| **Kohtaamiset** | Kuinka rajusti äänet muuttavat toisiaan |
+| **Sulaminen** | Terävistä askelista kohti padia |
+| **Villiys** | Kuinka usein sävel karkaa. Noin 75:een asti pysytään soinnussa tai asteikossa |
+| **Kirkkaus** | Kaikkien sävy yhtä aikaa |
+
+**Kertymä** antaa kohtaamisten jättää jäljen: vaikutus kasvaa jakson edetessä ja nollautuu jakson vaihtuessa.
+**Jäädytä** pysäyttää sen hyvään kohtaan ja tallentaa tilan projektiin.
+
+Sama kohta biisiä kuulostaa aina samalta, myös satunnaisuuden osalta: kaikki lasketaan paikasta, ei arvota soittaessa.
+
+## Kaistat
+
+Jokaisella soittajalla on viisi riviä: isku, sävel, **ääni** (aaltosekvenssi: askel voi vaihtaa äänilähdettä), sävy ja pituus.
+Jokaisella rivillä on oma pituutensa: vedä rivin päässä olevaa pystypalkkia. Sävelet ovat asteita soitetusta nuotista,
+joko soinnun säveliä tai asteikkoa pitkin. Yhdestä koskettimesta tulee kolmisointu.
+
+Mykistetty soittaja muuttaa silti muita, joten siitä saa näkymättömän modulaattorin.
+
+## Kohtaamiset
+
+"Kun **A** soi, **C** *murisee*." Suhteita on kolme. Kaksi vastakkaista suhdetta muodostaa takaisinkytkennän.
+
+| Teko | Mitä tapahtuu |
+|---|---|
+| murisee | toinen ääni moduloi kohteen vaihetta ääninopeudella (FM mille tahansa äänelle) |
+| puhuu | vokooderi: kohde puhuu toisen äänellä |
+| jäätyy | kohde jää silmukaksi, joka soi toisen soittajan sävelessä |
+| väistää | kohde vaimenee toisen tahdissa |
+| tarttuu | sävel liukuu toisen säveleen (lähin oktaavi) |
+| soi | kohde näppäilee toisen säveleen viritettyjä kieliä |
+| taittuu | aaltotaittaja, jota toinen ääni ohjaa |
+| kaikuu | kohde heitetään tahdistettuun kaikuun |
+| murenee | bitit ja näytetaajuus putoavat |
+| kimpoaa | nuotti toistuu nopeasti |
+
+## Äänilähteet
+
+Aalto (6 aaltopankkia), Supersaha, Pulssi, FM, Kieli, Kello, Kuoro, Haukku, Kupla, Syke, Metalli, Bitti ja **Oma**: vedä
+äänitiedosto soittajan kohdalle (6 s, tallentuu projektiin). Ohjelma tunnistaa sävelkorkeuden.
+
+## Rakentaminen
+
+```
+git clone --recursive https://github.com/s2000591/kohtaus
+cmake -B build -A x64
+cmake --build build --config Release
+```
+
+- `tests/MoottoriTest.cpp`: moottorin testit ja demot ilman JUCEa (`g++ -std=c++17 -O2 -ISource -Ilib/kirjasto/include`)
+- `tests/PluginTest.cpp`: koko liitännäinen ja kuvakaappaukset (`-DKO_BUILD_TESTS=ON`)
+
+Aaltotaulut, haukku, kaistasekvensseri ja kohtaamiset ovat [kirjastossa](https://github.com/s2000591/kirjasto).
+Fontit: IBM Plex Mono ja VT323 (SIL Open Font License, `Resources/`).
