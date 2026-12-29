@@ -4,12 +4,10 @@
 #include <memory>
 #include <vector>
 #include "Aanet.h"
-#include "Delays.h"
-#include "Fx.h"
+#include "Efektiketju.h"
 #include "Harmonia.h"
 #include "Kaistat.h"
 #include "Kohtaaminen.h"
-#include "Reverbs.h"
 #include "SafetyChain.h"
 
 namespace ko
@@ -42,8 +40,8 @@ struct Param
     std::array<SoittajaP, kSoittajat> s; std::array<SuhdeP, kSuhteet> r;
     double kohtaamiset = 0.5, sulaminen = 0.2, villiys = 0, kirkkaus = 0.5, muisti = 0;
     int avain = 0, laji = 0; bool sointu = true, jaada = false, nuotista = false, pito = false;
-    double swing = 0, dAika = 0.75, dFb = 0.4, dTaso = 0.3, kKoko = 0.5, kTaso = 0.3, ulos = 1;
-    double leveys = 0, vMaara = 0, vX = 0, vY = 0, vKoko = 0.6; int vRata = 0, vTahtia = 4; double morfaus = 0;
+    double swing = 0, ulos = 1;
+    double vMaara = 0, vX = 0, vY = 0, vKoko = 0.6; int vRata = 0, vTahtia = 4; double morfaus = 0;
 };
 
 class Moottori
@@ -54,13 +52,14 @@ public:
         fs = sampleRate; kfx::Aaltopankki::get(); uint32_t s = 1;
         for (auto& v : aani) for (auto& a : v) a.prepare (fs, s++);
         for (auto& k : teko) k.prepare (fs);
-        viive.prepare (fs, 2.5); viive.setMode (1); viive.setFilters (170, 7500); sali.prepare (fs); turva.prepare (fs); kuoro.prepare (fs);
+        turva.prepare (fs); fx.prepare (fs); fxPaikka = 0;
         held.reserve (32); sorted.reserve (32); for (auto& w : kimmo) w.n = 0; lastTick = -999999; vapaa = 0; tilt[0] = tilt[1] = 0; kM.fill (0.8);
         for (auto& x : post) x = 0;
     }
+    kfx::Efektiketju fx;                         // VÄRI, LIIKE, OUTO, VIIVE, KAIKU
     kseq::Kaistat kaistat;                       // kuvio ja sekvensserimakrot
     std::array<double, kSuhteet> jaadytetty {};  // muistin talletettu tila (JÄÄDYTÄ)
-    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; for (size_t i = 0; i < kSoittajat; ++i) kaistat.soittaja[i].sidottu = kaistat.toinen[i].sidottu = q.s[i].hai > 0.005; kuoro.set (q.leveys); }
+    void set (const Param& q) { if (p.pito && ! q.pito && alhaalla == 0) kaikkiPois(); p = q; kaistat.pituusKerroin = 0.75 + std::pow (q.sulaminen, 1.5) * 2.6; for (size_t i = 0; i < kSuhteet; ++i) suhde[i] = { q.r[i].kun, q.r[i].kohde }; for (size_t i = 0; i < kSoittajat; ++i) kaistat.soittaja[i].sidottu = kaistat.toinen[i].sidottu = q.s[i].hai > 0.005; }
     void setOma (int i, std::shared_ptr<const OmaSample> s) { std::swap (oma[(size_t) i], s); }
 
     void noteOn (int n, double v)
@@ -86,7 +85,7 @@ public:
         bpm = std::clamp (bpm, 20.0, 400.0); const bool kayta = soi && ! p.nuotista;
         if (kayta != isanta) { isanta = kayta; lastTick = -999999; if (! kayta) vapaa = 0; }
         const double inc = bpm / 60.0 / fs; spt = 1.0 / (inc * kseq::kTikit);
-        paivita (bpm);
+        paivita (bpm); if (soi) fxPaikka = ppq; fx.aika (fxPaikka, bpm); fxPaikka += n * inc;       // efektien kello kulkee, vaikka koskettimet olisivat ylhäällä
         for (int i = 0; i < n; ++i)
         {
             const double pos = kayta ? ppq + i * inc : vapaa;
@@ -126,13 +125,12 @@ public:
 private:
     static double warpS (double pos, double s) { const double e = pos * 2.0, b = std::floor (e), x = e - b; return (b + (x < s ? 0.5 * x / s : 0.5 + 0.5 * (x - s) / (1 - s))) * 0.5; }
     double warp (double pos) const { return p.swing > 0.001 ? warpS (pos, 0.5 + 0.22 * p.swing) : pos; }
-    void jarjesta() { sorted.clear(); for (auto& h : held) sorted.push_back (h.first); std::sort (sorted.begin(), sorted.end()); }
+    void jarjesta() { sorted.clear(); for (auto& h : held) sorted.push_back (h.first); std::sort (sorted.begin(), sorted.end()); if (! sorted.empty()) { fx.nuotit (sorted.data(), (int) sorted.size()); fx.nuottiAlkoi (sorted.front()); } }
     void lopeta() { for (auto& v : aani) for (auto& a : v) if (a.active()) a.release(); for (auto& k : kimmo) k.n = 0; }
 
     void paivita (double bpm)
     {
-        viive.set (std::clamp (p.dAika * 60.0 / bpm, 0.02, 2.4), 1.0, p.dFb, 1.0);
-        sali.set (0.35 + 0.6 * p.kKoko, 0.6 * std::pow (16.0, p.kKoko), 0.35 + 0.4 * p.kirkkaus, 0.8, 0.3, 0.75, 0.25, 1.0);
+        double w = 0, t = 0; for (auto& q : p.s) if (! q.mute) { const double g = q.taso * q.taso; w += g; t += g * q.tila; } tilaKa = w > 1e-6 ? t / w : 0.0;
         for (int i = 0; i < kSuhteet; ++i)
         {
             const auto& r = p.r[(size_t) i];
@@ -256,19 +254,18 @@ private:
             if (r.maara <= 0.001 || (! g && k.hiljaa())) { if (r.maara > 0.001) k.lepaa (x[r.kohde][0], x[r.kohde][1]); continue; }
             k.process (x[r.kohde][0], x[r.kohde][1], post[r.kun], g);
         }
-        double mL = 0, mR = 0, dl = 0, dr = 0, kl = 0, kr = 0;
+        double mL = 0, mR = 0, dl = 0, dr = 0;
         for (int s = 0; s < kSoittajat; ++s)
         {
             const auto& q = p.s[(size_t) s]; post[s] = 0.5 * (x[s][0] + x[s][1]);
             auto& g = kM[(size_t) s]; g += 0.0015 * ((q.mute ? 0.0 : q.taso * q.taso * vg[s]) - g);
             const double pl = std::min (1.0, 1.0 - q.pan), pr = std::min (1.0, 1.0 + q.pan), l = x[s][0] * g * pl, r = x[s][1] * g * pr;
             mittari[(size_t) s] = std::max (mittari[(size_t) s] * 0.99985, std::abs (l) + std::abs (r));
-            mL += l; mR += r; dl += l * q.tila; dr += r * q.tila; kl += l * q.tila; kr += r * q.tila;
+            mL += l; mR += r; dl += l * q.tila; dr += r * q.tila;
         }
-        if (p.leveys > 0.003) { float u = (float) mL, v = (float) mR; kuoro.process (u, v); mL = u; mR = v; }
-        float a = (float) dl, b = (float) dr; viive.process (a, b);
-        float c = (float) (kl + 0.35 * a * p.dTaso), d = (float) (kr + 0.35 * b * p.dTaso); sali.process (c, d);
-        mL += 1.3 * p.dTaso * a + 1.5 * p.kTaso * c; mR += 1.3 * p.dTaso * b + 1.5 * p.kTaso * d;
+        // insertit miksaukseen; niiden tekemä muutos menee myös lähetyksiin soittajien keskimääräisen TILAn verran
+        const double il = mL, ir = mR; fx.insertit (mL, mR); dl += tilaKa * (mL - il); dr += tilaKa * (mR - ir);
+        fx.lahetys (dl, dr); mL += dl; mR += dr;
         if (p.kirkkaus < 0.499) { tilt[0] += tiltK * (mL - tilt[0]); tilt[1] += tiltK * (mR - tilt[1]); mL = tilt[0]; mR = tilt[1]; } else { tilt[0] = mL; tilt[1] = mR; }
         const double u = 0.95 * p.ulos;
         outL = (float) sat (mL * u); outR = (float) sat (mR * u);
@@ -288,7 +285,7 @@ private:
     std::vector<std::pair<int, double>> held; std::vector<int> sorted;
     std::array<kseq::Askel, kSoittajat> viim {}; std::array<long, kSoittajat> viimT {}; std::array<double, kSoittajat> viimHz { 220, 220, 220 }, kM {}, mittari {};
     std::array<Kimmo, kSoittajat> kimmo; std::array<int, kSuhteet> osuma {};
-    kfx::Perusviive viive; kfx::Sali sali; kh::SafetyChain turva; kfx::Ensemble kuoro;
+    kh::SafetyChain turva; double tilaKa = 0.2, fxPaikka = 0;
     double vx = 0, vy = 0, vg[kSoittajat] { 1, 1, 1 }; long long kello = 0;
 };
 } // namespace ko

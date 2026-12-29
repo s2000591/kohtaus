@@ -86,9 +86,9 @@ private:
     std::map<juce::String, std::unique_ptr<Nuppi>> nupit; std::map<juce::String, std::unique_ptr<Valinta>> valinnat; std::map<juce::String, std::unique_ptr<Kytkin>> kytkimet;
     std::map<juce::GroupComponent*, int> ryhmat;
     juce::GroupComponent gMakrot, gMuisti, gKaistat, gSuhde[3], gSoittaja[3], gHarmonia, gAika, gTila, gVektori;
-    juce::ComboBox preset, teemaBox; juce::TextButton pEd, pSe, arpa, undo, sivut[2], rivit[6], padi, lukot[4], omaNappi[3];
+    juce::ComboBox preset, teemaBox; juce::TextButton pEd, pSe, arpa, undo, sivut[3], rivit[6], padi, lukot[5], omaNappi[3];
     juce::Label sanat[3][2], kirjain[3], lukkoOtsikko, viesti;
-    std::unique_ptr<Askeleet> askeleet[3]; Vektori vektori { proc }; ko::ui::NewBadge uusi[9]; std::unique_ptr<TilaNappi> tilat[ko::kTiloja]; juce::Label tilaOtsikko; juce::TextButton muunna;
+    std::unique_ptr<Askeleet> askeleet[3]; Vektori vektori { proc }; ko::ui::NewBadge uusi[11]; kh::ui::EfektiPaneeli efektit { proc.apvts }; std::unique_ptr<TilaNappi> tilat[ko::kTiloja]; juce::Label tilaOtsikko; juce::TextButton muunna;
     juce::MidiKeyboardComponent koskettimet;
     std::unique_ptr<juce::FileChooser> valitsija;
     juce::TooltipWindow vihjeet { this, 500 };

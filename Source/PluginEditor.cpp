@@ -89,7 +89,7 @@ void Askeleet::poll (long t, bool osuma)
 }
 
 // ===============================================================================================================
-Point<float> Vektori::paikka (double x, double y) const { const float r = (float) jmin (getWidth(), getHeight()) * 0.5f - 12.0f; return { (float) getWidth() * 0.5f + (float) x * r, (float) getHeight() * 0.5f - (float) y * r }; }
+Point<float> Vektori::paikka (double x, double y) const { const float r = (float) jmin (getWidth(), getHeight()) * 0.5f - 18.0f; return { (float) getWidth() * 0.5f + (float) x * r, (float) getHeight() * 0.5f - (float) y * r }; }
 void Vektori::paint (Graphics& g)
 {
     static const double c[3][2] = { { -.87, .5 }, { .87, .5 }, { 0, -1 } }; const auto p = ui::palOf (*this); auto v = [this] (const char* i) { return (double) proc.apvts.getRawParameterValue (i)->load(); };
@@ -102,7 +102,7 @@ void Vektori::paint (Graphics& g)
 }
 void Vektori::mouseDrag (const MouseEvent& e)
 {
-    const float r = (float) jmin (getWidth(), getHeight()) * 0.5f - 12.0f; proc.set ("vx", jlimit (-1.0, 1.0, (e.position.x - getWidth() * 0.5) / r)); proc.set ("vy", jlimit (-1.0, 1.0, (getHeight() * 0.5 - e.position.y) / r));
+    const float r = (float) jmin (getWidth(), getHeight()) * 0.5f - 18.0f; proc.set ("vx", jlimit (-1.0, 1.0, (e.position.x - getWidth() * 0.5) / r)); proc.set ("vy", jlimit (-1.0, 1.0, (getHeight() * 0.5 - e.position.y) / r));
     if (proc.apvts.getRawParameterValue ("vmaa")->load() < 0.005f) proc.set ("vmaa", 0.7);      // vetäminen ottaa vektorin käyttöön
     repaint();
 }
@@ -173,14 +173,14 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
     preset.onChange = [this, lataa] { if (preset.getSelectedItemIndex() >= 0) lataa (preset.getSelectedItemIndex()); };
     preset.setTooltip ("Presetti. PALAA-nappi tuo takaisin sen, mitä ehdit muokata."); pEd.setButtonText (u8 ("\xe2\x97\x80")); pSe.setButtonText (u8 ("\xe2\x96\xb6")); pEd.onClick = [this, lataa] { lataa (proc.getCurrentProgram() - 1); }; pSe.onClick = [this, lataa] { lataa (proc.getCurrentProgram() + 1); };
     arpa.setButtonText ("ARVO"); arpa.setTooltip (u8 ("Arpoo uuden kohtauksen musikaalisilla säännöillä: A pitää pohjan, B kuljettaa melodiaa, C on harva ja outo.\nLukitse oikealta ne osat, jotka haluat pitää."));
-    arpa.onClick = [this] { proc.arvo ({ lukot[0].getToggleState(), lukot[1].getToggleState(), lukot[2].getToggleState(), lukot[3].getToggleState() }, padi.getToggleState()); };
+    arpa.onClick = [this] { proc.arvo ({ lukot[0].getToggleState(), lukot[1].getToggleState(), lukot[2].getToggleState(), lukot[3].getToggleState() }, padi.getToggleState(), lukot[4].getToggleState()); };
     padi.setButtonText ("ARVO PADEJA"); padi.setClickingTogglesState (true); padi.setTooltip (u8 ("Päällä: ARVO tekee hitaasti vaeltavia, ristihäivytettyjä padeja. Pois: rytmisiä kohtauksia.")); ui::setArea (padi, 4); addAndMakeVisible (padi);
     undo.setButtonText ("PALAA"); undo.setTooltip (u8 ("Peruu viimeisen arvonnan, presetin vaihdon tai kuvion muokkauksen (30 askelta).")); undo.onClick = [this] { proc.palauta(); };
-    static const char* LN[4] = { "RYTMI", "SÄVELET", "ÄÄNET", "KOHTAAMISET" }; lukkoOtsikko.setText ("PIDÄ:", dontSendNotification); lukkoOtsikko.setText (u8 ("PIDÄ:"), dontSendNotification); lukkoOtsikko.setFont (ui::mono (12.0f, true)); addAndMakeVisible (lukkoOtsikko);
-    for (int i = 0; i < 4; ++i) { lukot[i].setButtonText (u8 (LN[i])); lukot[i].setClickingTogglesState (true); lukot[i].setTooltip (u8 ("Päällä: ARVO ei koske tähän osaan.")); ui::setArea (lukot[i], 3); addAndMakeVisible (lukot[i]); }
+    static const char* LN[5] = { "RYTMI", "SÄVELET", "ÄÄNET", "KOHTAAMISET", "EFEKTIT" }; lukkoOtsikko.setText ("PIDÄ:", dontSendNotification); lukkoOtsikko.setText (u8 ("PIDÄ:"), dontSendNotification); lukkoOtsikko.setFont (ui::mono (12.0f, true)); addAndMakeVisible (lukkoOtsikko);
+    for (int i = 0; i < 5; ++i) { lukot[i].setButtonText (u8 (LN[i])); lukot[i].setClickingTogglesState (true); lukot[i].setTooltip (u8 ("Päällä: ARVO ei koske tähän osaan.")); ui::setArea (lukot[i], 3); addAndMakeVisible (lukot[i]); }
     for (int i = 0; i < ui::numThemes(); ++i) teemaBox.addItem (ui::themeName (i), i + 1); teemaBox.setSelectedItemIndex (ui::theme(), dontSendNotification); teemaBox.onChange = [this] { ui::setTheme (teemaBox.getSelectedItemIndex()); teema(); };
     for (auto* c : std::initializer_list<Component*> { &preset, &pEd, &pSe, &arpa, &undo, &teemaBox }) addAndMakeVisible (*c); ui::setArea (arpa, 4);
-    sivut[0].setButtonText ("SOITTO"); sivut[1].setButtonText (u8 ("ÄÄNET JA TILA")); for (int i = 0; i < 2; ++i) { sivut[i].onClick = [this, i] { sivu (i); }; addAndMakeVisible (sivut[i]); }
+    sivut[0].setButtonText ("SOITTO"); sivut[1].setButtonText (u8 ("ÄÄNET")); sivut[2].setButtonText ("EFEKTIT"); addChildComponent (efektit); efektit.asetaFontti (ui::mono (12.0f)); efektit.ennenMuutosta = [this] { proc.talletaPalautus(); }; for (int i = 0; i < 3; ++i) { sivut[i].onClick = [this, i] { sivu (i == 2 ? 3 : i); }; addAndMakeVisible (sivut[i]); }
 
     // makrot
     ryhma (gMakrot, "MAKROT", 3, 0); ryhma (gMuisti, "MUISTI", 5, 0);
@@ -196,7 +196,7 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
 
     // kaistat
     ryhma (gKaistat, "KAISTAT", 0, 0); static const char* RN[6] = { "ISKU", "SÄVEL", "ÄÄNI", "SÄVY", "PITUUS", "MUOTO" };
-    static const char* RO[6] = { "Iskut. Klikkaa päälle ja pois, vedä sivulle maalataksesi, vedä pystyyn voimakkuutta varten. Vaihto + klikkaus = aksentti.", "Sävel asteina soitetusta nuotista: soinnun tai asteikon säveliä pitkin (ÄÄNET JA TILA -sivu). Vedä pystyyn.",
+    static const char* RO[6] = { "Iskut. Klikkaa päälle ja pois, vedä sivulle maalataksesi, vedä pystyyn voimakkuutta varten. Vaihto + klikkaus = aksentti.", "Sävel asteina soitetusta nuotista: soinnun tai asteikon säveliä pitkin (ÄÄNET-sivu). Vedä pystyyn.",
                                  "Aaltosekvenssi: askel voi käyttää eri äänilähdettä kuin soittaja muuten. Klikkaa ja valitse.", "Tummempi tai kirkkaampi askel. Vedä pystyyn.", "Nuotin pituus askelina. Pidemmät nuotit kohtaavat useammin. Ei vaikuta, kun soittajan Häivytys on päällä.", "Aaltomuodon siirto askeleittain. Yhdessä Häivytyksen kanssa tästä syntyy vaeltava aaltosekvenssi. Vedä pystyyn." };
     for (int i = 0; i < 6; ++i) { rivit[i].setButtonText (u8 (RN[i])); rivit[i].setTooltip (u8 (RO[i]) + u8 ("\nJokaisella rivillä on oma pituutensa: vedä rivin päässä olevaa pystypalkkia.")); rivit[i].onClick = [this, i] { setRivi (i); }; ui::setArea (rivit[i], 3); addAndMakeVisible (rivit[i]); }
     tilaOtsikko.setText ("TILAT", dontSendNotification); tilaOtsikko.setFont (ui::mono (12.5f, true)); ui::setArea (tilaOtsikko, 1); addAndMakeVisible (tilaOtsikko);
@@ -212,7 +212,7 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
 
         ryhma (gSoittaja[s], "SOITTAJA " + nimi, s, 1); valinta (id + "soi", "Soittaa", u8 ("Mitä soittaja tekee pitämilläsi nuoteilla: koko soinnun, yhden kerrallaan, matalimman tai ylimmän."), s, 1);
         nuppi (id + "sav", u8 ("Sävy"), u8 ("Tummasta kirkkaaseen."), s, 1); nuppi (id + "muo", "Muoto", "", s, 1); nuppi (id + "att", "Syttyminen", u8 ("Pehmeä alku."), s, 1); nuppi (id + "dec", u8 ("Häntä"), u8 ("Kuinka nopeasti ääni vaimenee. Ääripäässä se soi koko askeleen pituuden täydellä voimalla."), s, 1);
-        nuppi (id + "okt", "Oktaavi", "Oktaavisiirto.", s, 1); nuppi (id + "lvl", "Taso", u8 ("Voimakkuus kohtaamisten jälkeen: hiljainenkin soittaja muuttaa muita täydellä voimalla."), s, 1); nuppi (id + "pan", "Pan", "Paikka stereokuvassa.", s, 1); nuppi (id + "hai", u8 ("Häivytys"), u8 ("Aaltosekvenssi: jokainen askel häipyy seuraavaan sen sijaan, että se alkaisi alusta. 100 = koko askeleen mittainen ristihäivytys. Pois = tavalliset iskut."), s, 1); nuppi (id + "til", "Tila", u8 ("Kuinka paljon ääntä menee viiveeseen ja kaikuun."), s, 1);
+        nuppi (id + "okt", "Oktaavi", "Oktaavisiirto.", s, 1); nuppi (id + "lvl", "Taso", u8 ("Voimakkuus kohtaamisten jälkeen: hiljainenkin soittaja muuttaa muita täydellä voimalla."), s, 1); nuppi (id + "pan", "Pan", "Paikka stereokuvassa.", s, 1); nuppi (id + "hai", u8 ("Häivytys"), u8 ("Aaltosekvenssi: jokainen askel häipyy seuraavaan sen sijaan, että se alkaisi alusta. 100 = koko askeleen mittainen ristihäivytys. Pois = tavalliset iskut."), s, 1); nuppi (id + "til", "Tila", u8 ("Kuinka paljon ääntä menee EFEKTIT-sivun viiveeseen ja kaikuun."), s, 1);
         omaNappi[s].setTooltip (u8 ("Lataa oma ääni (WAV, AIFF, FLAC, OGG, MP3; 6 s) tai vedä se tähän. Sävelkorkeus tunnistetaan, ja ääni tallentuu projektiin.")); ui::setArea (omaNappi[s], s); addAndMakeVisible (omaNappi[s]);
         omaNappi[s].onClick = [this, s] { valitsija = std::make_unique<FileChooser> (u8 ("Valitse ääni"), File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3"); valitsija->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, s] (const FileChooser& c) { String v; if (c.getResult().existsAsFile() && ! proc.lataaOma (s, c.getResult(), v)) { viesti.setText (v, dontSendNotification); viestiAika = 120; } }); };
 
@@ -224,30 +224,30 @@ KohtausEditor::KohtausEditor (KohtausProcessor& p) : AudioProcessorEditor (p), p
         for (int w = 0; w < 2; ++w) { sanat[s][w].setText (w == 0 ? "Kun" : "soi,", dontSendNotification); sanat[s][w].setFont (ui::mono (15.0f, true)); ui::setArea (sanat[s][w], 4); addAndMakeVisible (sanat[s][w]); }
     }
     // harmonia, aika ja tila
-    ryhma (gHarmonia, u8 ("SÄVELET"), 3, 1); ryhma (gAika, "AIKA", 4, 1); ryhma (gTila, u8 ("VIIVE, KAIKU JA LÄHTÖ"), 5, 1); ryhma (gVektori, "VEKTORI", 3, 1); ui::setArea (vektori, 3); vektori.setTooltip (u8 ("Soittajien tasapaino. Vedä radan keskipistettä, kaksoisklikkaus palauttaa keskelle. Rata kiertää tempossa ja on joka kierroksella sama.")); addAndMakeVisible (vektori);
-    nuppi ("vmaa", u8 ("Määrä"), u8 ("Kuinka paljon vektori vaikuttaa soittajien tasoihin. 0 = pois."), 3, 1); nuppi ("vkoko", "Koko", "Radan koko.", 3, 1); valinta ("vrata", "Rata", "Pisteen reitti.", 3, 1); valinta ("vaika", "Kierros", u8 ("Yhden kierroksen kesto."), 3, 1); nuppi ("lev", "Leveys", u8 ("Kuoroefekti koko synaan: leveä ja pehmeä."), 5, 1);
+    ryhma (gHarmonia, u8 ("SÄVELET"), 3, 1); ryhma (gAika, "AIKA", 4, 1); ryhma (gTila, u8 ("LÄHTÖ"), 5, 1); ryhma (gVektori, "VEKTORI", 3, 1); ui::setArea (vektori, 3); vektori.setTooltip (u8 ("Soittajien tasapaino. Vedä radan keskipistettä, kaksoisklikkaus palauttaa keskelle. Rata kiertää tempossa ja on joka kierroksella sama.")); addAndMakeVisible (vektori);
+    nuppi ("vmaa", u8 ("Määrä"), u8 ("Kuinka paljon vektori vaikuttaa soittajien tasoihin. 0 = pois."), 3, 1); nuppi ("vkoko", "Koko", "Radan koko.", 3, 1); valinta ("vrata", "Rata", "Pisteen reitti.", 3, 1); valinta ("vaika", "Kierros", u8 ("Yhden kierroksen kesto."), 3, 1);
     for (auto& u : uusi) addAndMakeVisible (u);
     valinta ("key", u8 ("Sävellaji"), "Asteikon perussävel.", 3, 1); valinta ("scale", "Asteikko", u8 ("Fryyginen dominantti on klassinen goa-asteikko."), 3, 1); valinta ("walk", "Asteet kulkevat", u8 ("Soinnun säveliä = kaistan asteet liikkuvat vain pitämiesi nuottien välillä. Yhdestä koskettimesta tulee kolmisointu asteikosta. Asteikkoa = kaikki asteikon sävelet."), 3, 1);
     valinta ("cycle", "Jakso", u8 ("Näin usein kaikki alkaa alusta: kaistat, kertymä ja villiyden arpa."), 4, 1); nuppi ("swing", "Swing", u8 ("Siirtää joka toista kuudestoistaosaa."), 4, 1); kytkin ("sync", "ALKAA NUOTISTA", u8 ("Pois = kulkee biisin kellossa, joten myöhässä soitettu sointu liittyy samaan kuvioon. Päällä = sekvenssi alkaa aina ensimmäisestä nuotista."), 4, 1);
-    valinta ("dt", "Viiveen aika", "", 5, 1); nuppi ("dfb", "Toisto", u8 ("Viiveen takaisinkytkentä."), 5, 1); nuppi ("dlv", "Viive", "Viiveen voimakkuus.", 5, 1); nuppi ("rsz", "Koko", "Kaiun koko ja pituus.", 5, 1); nuppi ("rlv", "Kaiku", "Kaiun voimakkuus.", 5, 1); nuppi ("gain", u8 ("Lähtö"), u8 ("Kokonaistaso. Perässä on limitteri."), 5, 1);
-    kytkin ("latch", "PITO", u8 ("Sointu jää soimaan, kun nostat sormet. Uusi sointu korvaa vanhan."), 5, 2);
+    nuppi ("gain", u8 ("Lähtö"), u8 ("Kokonaistaso. Perässä on limitteri."), 5, 1);
+    kytkin ("latch", "PITO", u8 ("Sointu jää soimaan, kun nostat sormet. Uusi sointu korvaa vanhan."), 5, 9);
     viesti.setFont (ui::mono (12.0f)); addAndMakeVisible (viesti); koskettimet.setAvailableRange (36, 96); koskettimet.setLowestVisibleKey (36); koskettimet.setKeyPressBaseOctave (4); addAndMakeVisible (koskettimet);
     setSize (1120, 740); setRivi (0); sivu (0); teema(); startTimerHz (30);
 }
 KohtausEditor::~KohtausEditor() { setLookAndFeel (nullptr); }
 void KohtausEditor::teema()
 {
-    look.refresh(); sendLookAndFeelChange(); for (auto* c : getChildren()) if (auto* l = dynamic_cast<Label*> (c)) l->setColour (Label::textColourId, ui::palOf (*l).mid);
+    look.refresh(); sendLookAndFeelChange(); for (auto* c : getChildren()) if (auto* l = dynamic_cast<Label*> (c)) l->setColour (Label::textColourId, ui::palOf (*l).mid); for (auto* c : efektit.getChildren()) if (auto* l = dynamic_cast<Label*> (c)) l->setColour (Label::textColourId, ui::palOf (*l).mid);
     const auto p = ui::base(); koskettimet.setColour (MidiKeyboardComponent::whiteNoteColourId, p.mid.interpolatedWith (Colours::white, 0.35f)); koskettimet.setColour (MidiKeyboardComponent::blackNoteColourId, p.bg.interpolatedWith (p.dim, 0.3f)); koskettimet.setColour (MidiKeyboardComponent::keyDownOverlayColourId, ui::area (0).mid); koskettimet.setColour (MidiKeyboardComponent::keySeparatorLineColourId, p.dim); koskettimet.setColour (MidiKeyboardComponent::shadowColourId, Colours::transparentBlack); koskettimet.setColour (MidiKeyboardComponent::textLabelColourId, p.bg); repaint();
 }
 void KohtausEditor::setRivi (int r) { for (int i = 0; i < 6; ++i) rivit[i].setToggleState (i == r, dontSendNotification); for (auto& a : askeleet) if (a) a->setRivi (r); }
 void KohtausEditor::sivu (int s)
 {
-    nyt = s; auto n = [s] (int x) { return x == s || x == 2; }; for (int i = 0; i < 2; ++i) sivut[i].setToggleState (i == s, dontSendNotification);
+    nyt = s; auto n = [s] (int x) { return x == s || (x == 2 && s < 2) || x == 9; }; for (int i = 0; i < 3; ++i) sivut[i].setToggleState ((i == 2 ? 3 : i) == s, dontSendNotification); efektit.setVisible (s == 3);
     for (auto& k : nupit) { k.second->s.setVisible (n (k.second->sivu)); k.second->l.setVisible (n (k.second->sivu)); }
     for (auto& k : valinnat) for (auto* c : std::initializer_list<Component*> { &k.second->b, &k.second->l, &k.second->e, &k.second->t }) c->setVisible (n (k.second->sivu));
     for (auto& k : kytkimet) k.second->b.setVisible (n (k.second->sivu)); for (auto& g : ryhmat) g.first->setVisible (n (g.second));
-    for (int i = 0; i < 3; ++i) { askeleet[i]->setVisible (s == 0); kirjain[i].setVisible (s == 0); omaNappi[i].setVisible (s == 1); for (auto& w : sanat[i]) w.setVisible (s == 0); } for (auto& r : rivit) r.setVisible (s == 0); vektori.setVisible (s == 1); for (int i = 0; i < 9; ++i) uusi[i].setVisible (i == 0 || (i == 1 || i > 6) == (s == 0)); for (auto& t : tilat) t->setVisible (s == 0); tilaOtsikko.setVisible (s == 0); muunna.setVisible (s == 0); resized(); repaint();
+    for (int i = 0; i < 3; ++i) { askeleet[i]->setVisible (s == 0); kirjain[i].setVisible (s == 0); omaNappi[i].setVisible (s == 1); for (auto& w : sanat[i]) w.setVisible (s == 0); } for (auto& r : rivit) r.setVisible (s == 0); vektori.setVisible (s == 1); for (int i = 0; i < 11; ++i) uusi[i].setVisible (i == 0 || i > 8 ? true : i == 6 ? false : i == 1 || i > 6 ? s == 0 : s == 1); for (auto& t : tilat) t->setVisible (s == 0); tilaOtsikko.setVisible (s == 0); muunna.setVisible (s == 0); resized(); repaint();
 }
 void KohtausEditor::paint (Graphics& g)
 {
@@ -264,8 +264,8 @@ void KohtausEditor::resized()
 {
     if (askeleet[2] == nullptr) return;
     kehat.setBounds (10, 2, 60, 46); pEd.setBounds (252, 12, 24, 26); preset.setBounds (278, 12, 206, 26); pSe.setBounds (486, 12, 24, 26); undo.setBounds (518, 12, 62, 26); arpa.setBounds (592, 12, 72, 26);
-    lukkoOtsikko.setBounds (668, 12, 48, 26); { const int w[4] = { 54, 66, 54, 98 }; int x = 716; for (int i = 0; i < 4; ++i) { lukot[i].setBounds (x, 14, w[i], 22); x += w[i] + 4; } } teemaBox.setBounds (1010, 12, 100, 26);
-    sivut[0].setBounds (12, 54, 110, 24); sivut[1].setBounds (126, 54, 140, 24); viesti.setBounds (280, 54, 300, 24); padi.setBounds (592, 54, 120, 24); uusi[0].at (716, 59);
+    lukkoOtsikko.setBounds (668, 12, 48, 26); { const int w[4] = { 54, 66, 54, 98 }; int x = 716; lukot[4].setBounds (716 + 232, 54, 62, 22); uusi[10].at (1016, 59); for (int i = 0; i < 4; ++i) { lukot[i].setBounds (x, 14, w[i], 22); x += w[i] + 4; } } teemaBox.setBounds (1010, 12, 100, 26);
+    sivut[0].setBounds (12, 54, 110, 24); sivut[1].setBounds (126, 54, 110, 24); sivut[2].setBounds (240, 54, 110, 24); uusi[9].at (354, 59); viesti.setBounds (390, 54, 196, 24); efektit.setBounds (8, 86, 1104, 582); padi.setBounds (592, 54, 120, 24); uusi[0].at (716, 59);
     koskettimet.setBounds (88, 676, 1020, 56); koskettimet.setKeyWidth (1020.0f / 36.0f); kytkimet.at ("latch")->b.setBounds (12, 676, 68, 56);
     if (nyt == 0)
     {
@@ -283,7 +283,7 @@ void KohtausEditor::resized()
             valinnat.at (r + "koh")->b.setBounds (x0 + 18, 606, 50, 24); paneV (r + "tek", x0 + 76, 606, 190); pane (r + "maa", x0 + 282, 572, 68);
         }
     }
-    else
+    else if (nyt == 1)
     {
         for (int s = 0; s < 3; ++s)
         {
@@ -292,8 +292,8 @@ void KohtausEditor::resized()
         }
 gHarmonia.setBounds (8, 408, 216, 260); paneV ("key", 24, 436, 90); paneV ("scale", 24, 488, 184); paneV ("walk", 24, 540, 184);
         gAika.setBounds (228, 408, 164, 260); paneV ("cycle", 244, 436, 130); pane ("swing", 276, 496, 66); kytkimet.at ("sync")->b.setBounds (244, 606, 132, 26);
-        gVektori.setBounds (396, 408, 346, 260); uusi[5].at (480, 410); vektori.setBounds (408, 430, 200, 228); paneV ("vrata", 614, 430, 114); paneV ("vaika", 614, 478, 114); pane ("vmaa", 612, 540, 56); pane ("vkoko", 674, 540, 56);
-        gTila.setBounds (746, 408, 366, 260); paneV ("dt", 766, 446, 90); pane ("dfb", 870, 434, 64); pane ("dlv", 946, 434, 64); pane ("lev", 780, 546, 64); uusi[6].at (798, 531); pane ("rsz", 870, 546, 64); pane ("rlv", 946, 546, 64); pane ("gain", 1024, 482, 76);
+gVektori.setBounds (396, 408, 500, 260); uusi[5].at (480, 410); vektori.setBounds (420, 430, 250, 228); paneV ("vrata", 700, 436, 170); paneV ("vaika", 700, 488, 170); pane ("vmaa", 706, 552, 72); pane ("vkoko", 796, 552, 72);
+        gTila.setBounds (900, 408, 212, 260); pane ("gain", 950, 472, 110);
     }
 }
 void KohtausEditor::filesDropped (const StringArray& f, int x, int y)

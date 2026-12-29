@@ -2,6 +2,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include "Oletukset.h"
+#include "Efektit.h"
+#include "ui/EfektiPaneeli.h"
 #include "Presetit.h"
 
 inline juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
@@ -39,7 +41,7 @@ public:
     void muunna();                                      // muokattavaan tilaan uusi muunnelma
     void poistaTila (int i);
     void setKuvio (const ko::Kuvio&);
-    void arvo (const ko::Lukot&, bool padi = false);
+    void arvo (const ko::Lukot&, bool padi = false, bool pidaEfektit = false);
     void talletaPalautus();                       // ennen presetin vaihtoa, arvontaa tai kuvion muokkausta
     bool palauta();
     bool voiPalauttaa() const { return ! historia.empty(); }
@@ -63,6 +65,7 @@ private:
     ko::Moottori moottori; ko::Param param; ko::Tilat uiTilat, odottava, aanen; int muokattava = 0; double pyora = 0; void laheta();
     std::array<std::shared_ptr<const ko::OmaSample>, 3> odottavaOma, uiOma, aaniOma;
     std::vector<std::atomic<float>*> arvot;
+    kh::ui::EfektiSilta silta { apvts, &moottori.fx };      // moottorin ja apvts:n jälkeen
     juce::SpinLock lukko; std::atomic<bool> uusiKuvio { true };
     std::array<std::atomic<double>, 3> jaadytetty {}; bool oliJaassa = false; std::atomic<bool> tilaLadattu { false };
     std::vector<juce::ValueTree> historia; int ohjelma = 0;
