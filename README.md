@@ -9,6 +9,12 @@ Windows VST3 ja erillinen ohjelma. Tekijä Attic Workshop.
 
 ![Kohtaus](docs/kuvat/soitto.png)
 
+## Uutta 0.5.0
+
+Efektimoduulissa on viisi uutta valintaa listojen lopussa: **Kompressori** (väri), **Pumppu** ja **Binauraali** (liike), **Pakkaus** ja **Kielipari** (outo). Vanhat presetit ja projektit toimivat. Jos olet piirtänyt DAWiin automaatiota **efektin valinnalle**, tarkista se, koska listat pitenivät.
+
+Kirjasto on uudempi ja kevyempi. 259 vanhaa koetta on bitilleen samoja. Ei kokeiltu DAWissa.
+
 ## Makrot
 
 | Makro | Mitä tekee |
